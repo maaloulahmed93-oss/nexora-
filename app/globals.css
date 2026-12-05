@@ -1,0 +1,124 @@
+@import "tailwindcss";
+
+@theme {
+  --color-nexora-bg: #070617;
+  --color-nexora-surface: #0D0B24;
+  --color-nexora-card: #120F31;
+  --color-nexora-purple: #8B5CF6;
+  --color-nexora-indigo: #6366F1;
+  --color-nexora-blue: #3B82F6;
+  --color-nexora-cyan: #06B6DA;
+  --color-nexora-green: #10B981;
+  --color-nexora-gold: #F59E0B;
+
+  --font-sans: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --bg-primary: #070617;
+  --bg-secondary: #0D0B24;
+  --bg-card: #120F31;
+  --accent-purple: #8B5CF6;
+  --accent-indigo: #6366F1;
+  --accent-blue: #3B82F6;
+  --accent-cyan: #06B6DA;
+  --accent-green: #10B981;
+  --accent-gold: #F59E0B;
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: #070617;
+  color: #ffffff;
+}
+
+body {
+  background-color: #070617;
+  color: #ffffff;
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom NEXORA neon utilities */
+.nexora-glass {
+  background: linear-gradient(145deg, rgba(20, 17, 54, 0.86) 0%, rgba(11, 9, 32, 0.95) 100%);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.nexora-card-glow {
+  box-shadow:
+    0 12px 35px -10px rgba(0, 0, 0, 0.75),
+    0 0 0 1px rgba(139, 92, 246, 0.22),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+}
+
+.nexora-card-glow:hover {
+  box-shadow:
+    0 20px 44px -12px rgba(99, 102, 241, 0.35),
+    0 0 28px -6px rgba(139, 92, 246, 0.38),
+    0 0 0 1px rgba(139, 92, 246, 0.55),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.14);
+}
+
+.nexora-btn-primary {
+  background: linear-gradient(90deg, #8B5CF6 0%, #6366F1 55%, #4F46E5 100%);
+  box-shadow:
+    0 8px 24px -4px rgba(139, 92, 246, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.nexora-btn-primary:hover {
+  background: linear-gradient(90deg, #9D74F7 0%, #7477F4 55%, #6366F1 100%);
+  box-shadow:
+    0 12px 30px -4px rgba(139, 92, 246, 0.7),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+/* Custom scrollbar for dark futuristic aesthetic */
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #070617;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #272158;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #8B5CF6;
+}
+
+.nexora-hero-blend {
+  mix-blend-mode: lighten;
+  -webkit-mask-image: radial-gradient(ellipse 88% 82% at 50% 56%, #000 54%, transparent 98%);
+  mask-image: radial-gradient(ellipse 88% 82% at 50% 56%, #000 54%, transparent 98%);
+}
+
+.nexora-trust-blend {
+  -webkit-mask-image:
+    linear-gradient(to right, transparent 0%, #000 7%, #000 93%, transparent 100%),
+    linear-gradient(to bottom, transparent 0%, #000 8%, #000 88%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent 0%, #000 7%, #000 93%, transparent 100%),
+    linear-gradient(to bottom, transparent 0%, #000 8%, #000 88%, transparent 100%);
+  mask-composite: intersect;
+}
+

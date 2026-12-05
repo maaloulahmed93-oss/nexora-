@@ -1,0 +1,138 @@
+
+import type { Metadata, Viewport } from 'next';
+import '@fontsource/dm-sans/400.css';
+import '@fontsource/dm-sans/500.css';
+import '@fontsource/dm-sans/700.css';
+import '@fontsource/plus-jakarta-sans/600.css';
+import '@fontsource/plus-jakarta-sans/700.css';
+import '@fontsource/plus-jakarta-sans/800.css';
+import '@fontsource/jetbrains-mono/400.css';
+import '@fontsource/jetbrains-mono/600.css';
+import './globals.css';
+import { LanguageProvider } from '@/context/language-context';
+import { StoreProvider } from '@/context/store-context';
+import { AppShell } from '@/components/app-shell';
+import {
+  buildOrganizationJsonLd,
+  buildWebSiteJsonLd,
+  getSiteUrl,
+  SEO_DEFAULTS,
+} from '@/lib/seo';
+
+const siteUrl = getSiteUrl();
+
+export const viewport: Viewport = {
+  themeColor: '#070617',
+  colorScheme: 'dark',
+  width: 'device-width',
+  initialScale: 1,
+};
+
+export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
+  applicationName: SEO_DEFAULTS.siteName,
+  title: {
+    default: SEO_DEFAULTS.defaultTitle,
+    template: SEO_DEFAULTS.titleTemplate,
+  },
+  description: SEO_DEFAULTS.defaultDescription,
+  keywords: SEO_DEFAULTS.keywords,
+  authors: [{ name: SEO_DEFAULTS.siteName, url: siteUrl }],
+  creator: SEO_DEFAULTS.siteName,
+  publisher: SEO_DEFAULTS.siteName,
+  category: 'Digital Subscriptions & Streaming',
+  referrer: 'origin-when-cross-origin',
+  icons: {
+    icon: [
+      { url: '/favicon.ico', sizes: '48x48' },
+      { url: '/favicon-48x48.png', type: 'image/png', sizes: '48x48' },
+      { url: '/favicon-96x96.png', type: 'image/png', sizes: '96x96' },
+      { url: '/icon-192x192.png', type: 'image/png', sizes: '192x192' },
+    ],
+    shortcut: '/favicon.ico',
+    apple: [{ url: '/apple-touch-icon.png', type: 'image/png', sizes: '180x180' }],
+  },
+  alternates: {
+    canonical: '/',
+  },
+  robots: {
+    index: true,
+    follow: true,
+    nocache: false,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-video-preview': -1,
+      'max-image-preview': 'large',
+      'max-snippet': -1,
+    },
+  },
+  openGraph: {
+    type: 'website',
+    locale: 'en_US',
+    alternateLocale: ['fr_FR', 'it_IT', 'es_ES', 'ar_TN'],
+    url: '/',
+    siteName: SEO_DEFAULTS.siteName,
+    title: SEO_DEFAULTS.defaultTitle,
+    description:
+      'Compare 9 annual 12-month IPTV plans (MovieTop, Shark 4K, Alpha ACs, Sonic TV, SmartX2 4K) from $10. Instant setup guide & Binance Pay.',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: SEO_DEFAULTS.defaultTitle,
+    description:
+      '12-Month IPTV & 4K Streaming Subscriptions (MovieTop, Shark 4K, Alpha ACs, Sonic TV, SmartX2 4K) from $10 via Binance Pay & BEP20.',
+  },
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  const organizationJsonLd = buildOrganizationJsonLd();
+  const websiteJsonLd = buildWebSiteJsonLd();
+
+  return (
+    <html lang="en" className="dark">
+      <head>
+        <link
+          rel="alternate"
+          type="text/plain"
+          title="LLMs Knowledge Index"
+          href="/llms.txt"
+        />
+        <link
+          rel="alternate"
+          type="text/plain"
+          title="LLMs Full Catalog"
+          href="/llms-full.txt"
+        />
+        <link
+          rel="alternate"
+          type="application/json"
+          title="Catalog Structured JSON Feed"
+          href="/catalog.json"
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(organizationJsonLd),
+          }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(websiteJsonLd),
+          }}
+        />
+      </head>
+      <body
+        suppressHydrationWarning
+        className="min-h-screen bg-[#070617] text-white antialiased selection:bg-[#8B5CF6]/40 selection:text-white flex flex-col"
+      >
+        <LanguageProvider>
+          <StoreProvider>
+            <AppShell>{children}</AppShell>
+          </StoreProvider>
+        </LanguageProvider>
+      </body>
+    </html>
+  );
+}

@@ -1,0 +1,6 @@
+{
+  "name": "NEXORA Digital Store",
+  "description": "Plus qu'un magasin... Une porte vers le digital ! Abonnements digitaux premium (Netflix, IPTV Alpha, Disney+, Spotify, YouTube) avec paiement sécurisé en USDT via Binance.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

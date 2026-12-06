@@ -142,7 +142,7 @@ export function Footer() {
         <div className="mt-10 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#A5A3C7]">
           <p>
             {t('© {year} NEXORA Digital Store. All rights reserved.', {
-              year: new Date().getFullYear(),
+              year: Math.max(2027, new Date().getFullYear()),
             }).replace('NEXORA Digital Store', `${brandName} ${brandTagline}`)}
           </p>
           <div className="flex flex-wrap items-center gap-4">

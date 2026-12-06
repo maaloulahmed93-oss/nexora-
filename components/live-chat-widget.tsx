@@ -6,6 +6,7 @@ import {
   CheckCheck,
   ExternalLink,
   MessageCircle,
+  QrCode,
   Send,
   User,
   X,
@@ -32,6 +33,7 @@ export function LiveChatWidget() {
   const [visitorName, setVisitorName] = useState('');
   const [visitorContact, setVisitorContact] = useState('');
   const [showInfoInputs, setShowInfoInputs] = useState(false);
+  const [showTelegramQr, setShowTelegramQr] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   const brandName = (paymentConfig.siteName || 'Maxxstram').trim() || 'Maxxstram';
@@ -39,6 +41,7 @@ export function LiveChatWidget() {
     () => normalizeTelegramHref(paymentConfig.telegramSupportInput),
     [paymentConfig.telegramSupportInput]
   );
+  const telegramQrUrl = (paymentConfig.telegramQrImageUrl ?? '').trim();
 
   const hasUnreadReply = Boolean(currentVisitorThread?.unreadForVisitor);
   const messages = useMemo(
@@ -171,21 +174,85 @@ export function LiveChatWidget() {
           </div>
 
           {/* Telegram Escalation Banner Inside Chatbot */}
-          <div className="px-4 py-2.5 bg-[#0A1329] border-b border-[#229ED9]/30 flex items-center justify-between gap-2.5 shrink-0">
-            <p className="text-[11px] leading-snug text-[#C7E6FA]">
+          <div className="px-4 py-2.5 bg-[#0A1329] border-b border-[#229ED9]/30 flex items-center justify-between gap-2 shrink-0">
+            <p className="text-[11px] leading-snug text-[#C7E6FA] min-w-0">
               {t('No answer yet? Chat directly on Telegram with Admin.')}
             </p>
-            <a
-              href={telegramHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#229ED9] hover:bg-[#1C8BC0] px-3 py-1.5 text-[11px] font-bold text-white shrink-0 transition-colors"
-            >
-              <Send className="w-3.5 h-3.5" />
-              <span>{t('Telegram')}</span>
-              <ExternalLink className="w-3 h-3 opacity-85" />
-            </a>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {telegramQrUrl && (
+                <button
+                  type="button"
+                  onClick={() => setShowTelegramQr((prev) => !prev)}
+                  title="QR Code Telegram"
+                  aria-label="QR Code Telegram"
+                  className={`inline-flex items-center justify-center rounded-full border p-1.5 transition-colors cursor-pointer ${
+                    showTelegramQr
+                      ? 'bg-[#229ED9] border-[#7DD3FC] text-white'
+                      : 'bg-[#229ED9]/15 hover:bg-[#229ED9]/30 border-[#229ED9]/45 text-[#7DD3FC]'
+                  }`}
+                >
+                  <QrCode className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <a
+                href={telegramHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#229ED9] hover:bg-[#1C8BC0] px-3 py-1.5 text-[11px] font-bold text-white shrink-0 transition-colors"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>{t('Telegram')}</span>
+                <ExternalLink className="w-3 h-3 opacity-85" />
+              </a>
+            </div>
           </div>
+
+          {/* Expandable Telegram QR Code Card */}
+          {showTelegramQr && telegramQrUrl && (
+            <div className="px-4 py-3 bg-[#070E20] border-b border-[#229ED9]/30 flex items-center gap-3.5 shrink-0">
+              <a
+                href={telegramHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Ouvrir le compte Telegram"
+                className="w-20 h-20 rounded-2xl bg-white p-1 border border-[#229ED9]/50 overflow-hidden shrink-0 shadow-lg hover:scale-105 transition-transform"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={telegramQrUrl}
+                  alt="QR Code Telegram"
+                  className="w-full h-full object-contain rounded-xl"
+                />
+              </a>
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <p className="text-xs font-bold text-white">
+                  QR Code Telegram officiel
+                </p>
+                <p className="text-[11px] font-mono-tabular text-[#7DD3FC] truncate">
+                  {telegramHref}
+                </p>
+                <div className="flex items-center gap-2">
+                  <a
+                    href={telegramHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#229ED9] hover:bg-[#1C8BC0] px-3 py-1 text-[11px] font-bold text-white transition-colors"
+                  >
+                    <Send className="w-3 h-3" />
+                    <span>{t('Telegram')}</span>
+                    <ExternalLink className="w-3 h-3 opacity-85" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setShowTelegramQr(false)}
+                    className="rounded-full bg-white/5 hover:bg-white/10 border border-white/10 px-2.5 py-1 text-[11px] text-[#A5A3C7] hover:text-white cursor-pointer"
+                  >
+                    {t('Close')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Optional Visitor Name / Contact Drawer */}
           {showInfoInputs && (
@@ -303,22 +370,40 @@ export function LiveChatWidget() {
 
             {/* Contextual Telegram fallback if still waiting for admin reply */}
             {waitingForAdminReply && !isChatbotReplying && (
-              <div className="rounded-2xl bg-[#0A1329]/90 border border-[#229ED9]/35 p-3 space-y-2">
+              <div className="rounded-2xl bg-[#0A1329]/90 border border-[#229ED9]/35 p-3 space-y-2.5">
                 <p className="text-[11px] text-[#D7EEFC] leading-relaxed">
                   {t(
                     "Your message was sent to Admin. If you don't receive an answer soon, contact us directly on Telegram:"
                   )}
                 </p>
-                <a
-                  href={telegramHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#229ED9] hover:bg-[#1C8BC0] px-3.5 py-2 text-xs font-bold text-white transition-colors"
-                >
-                  <Send className="w-4 h-4" />
-                  <span>{t('Talk to Admin on Telegram')}</span>
-                  <ExternalLink className="w-3.5 h-3.5 opacity-85" />
-                </a>
+                <div className="flex items-center gap-2.5">
+                  {telegramQrUrl && (
+                    <a
+                      href={telegramHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="Ouvrir Telegram"
+                      className="w-12 h-12 rounded-xl bg-white p-0.5 border border-[#229ED9]/45 overflow-hidden shrink-0 hover:scale-105 transition-transform"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={telegramQrUrl}
+                        alt="QR Code Telegram"
+                        className="w-full h-full object-contain rounded-lg"
+                      />
+                    </a>
+                  )}
+                  <a
+                    href={telegramHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-[#229ED9] hover:bg-[#1C8BC0] px-3.5 py-2.5 text-xs font-bold text-white transition-colors"
+                  >
+                    <Send className="w-4 h-4" />
+                    <span>{t('Talk to Admin on Telegram')}</span>
+                    <ExternalLink className="w-3.5 h-3.5 opacity-85" />
+                  </a>
+                </div>
               </div>
             )}
 

@@ -70,6 +70,7 @@ export interface PaymentConfig {
   binanceQrImageUrl?: string;
   trc20QrImageUrl?: string;
   telegramSupportInput?: string;
+  telegramQrImageUrl?: string;
   heroShowcaseImageUrl?: string;
   heroShowcaseFit?: 'cover' | 'contain';
   promoCodes?: PromoCodeRule[];
@@ -96,7 +97,8 @@ export const DEFAULT_PAYMENT_CONFIG: PaymentConfig = {
   trc20Address: '0xdf501c7200f2391ac91f0fc8c3b2f6b75b87f23a',
   binanceQrImageUrl: '/assets/aistudio/IMG-20261202-WA0002_0de64bcc.jpg',
   trc20QrImageUrl: '/assets/aistudio/IMG-20261202-WA0003_2547e309.jpg',
-  telegramSupportInput: 'https://t.me/Maxstram',
+  telegramSupportInput: 'https://t.me/MAXSTRAM',
+  telegramQrImageUrl: '/assets/telegram-maxstram-qr.png',
   heroShowcaseImageUrl: '',
   heroShowcaseFit: 'cover',
   promoCodes: DEFAULT_PROMO_CODES,
@@ -295,6 +297,10 @@ function normalizePaymentConfigPayload(
         : DEFAULT_PAYMENT_CONFIG.siteLogoUrl,
     telegramSupportInput:
       clean.telegramSupportInput ?? DEFAULT_PAYMENT_CONFIG.telegramSupportInput,
+    telegramQrImageUrl:
+      clean.telegramQrImageUrl !== undefined
+        ? clean.telegramQrImageUrl
+        : DEFAULT_PAYMENT_CONFIG.telegramQrImageUrl,
     heroShowcaseImageUrl: clean.heroShowcaseImageUrl ?? '',
     heroShowcaseFit:
       clean.heroShowcaseFit === 'contain' ? 'contain' : 'cover',
@@ -1033,7 +1039,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             ) {
               nextCfg = {
                 ...nextCfg,
-                telegramSupportInput: 'https://t.me/Maxstram',
+                telegramSupportInput: 'https://t.me/MAXSTRAM',
+  telegramQrImageUrl: '/assets/telegram-maxstram-qr.png',
               };
               needsPersist = true;
             }

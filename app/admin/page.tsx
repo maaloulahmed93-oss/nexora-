@@ -2947,8 +2947,12 @@ export default function AdminPage() {
               <AdminChatbotWorkspace
                 threads={chatbotThreads}
                 telegramSupportInput={paymentConfig.telegramSupportInput ?? ''}
+                telegramQrImageUrl={paymentConfig.telegramQrImageUrl ?? ''}
                 onSaveTelegram={(value) =>
                   updatePaymentConfig({ telegramSupportInput: value })
+                }
+                onSaveTelegramQr={(url) =>
+                  updatePaymentConfig({ telegramQrImageUrl: url })
                 }
                 onReplyThread={replyToChatbotThread}
                 onUpdateStatus={markChatbotThreadStatus}
@@ -3877,7 +3881,9 @@ function SupportInboxCard({
 function AdminChatbotWorkspace({
   threads,
   telegramSupportInput,
+  telegramQrImageUrl,
   onSaveTelegram,
+  onSaveTelegramQr,
   onReplyThread,
   onUpdateStatus,
   onDeleteThread,
@@ -3885,7 +3891,9 @@ function AdminChatbotWorkspace({
 }: {
   threads: ChatbotThread[];
   telegramSupportInput: string;
+  telegramQrImageUrl: string;
   onSaveTelegram: (value: string) => void;
+  onSaveTelegramQr: (url: string) => void;
   onReplyThread: (threadId: string, text: string) => void;
   onUpdateStatus: (threadId: string, status: ChatbotThreadStatus) => void;
   onDeleteThread: (threadId: string) => void;
@@ -4010,8 +4018,26 @@ function AdminChatbotWorkspace({
       }
 
       const normalizedHref = normalizeTelegramHref(decodedText);
+
+      // Also save a clean compressed preview of the QR Code image for Admin & Live Chat
+      const qrScale = Math.min(1, 720 / Math.max(img.width, img.height));
+      const qrW = Math.max(1, Math.round(img.width * qrScale));
+      const qrH = Math.max(1, Math.round(img.height * qrScale));
+      const qrCanvas = document.createElement('canvas');
+      qrCanvas.width = qrW;
+      qrCanvas.height = qrH;
+      const qrCtx = qrCanvas.getContext('2d');
+      let qrDataUrl = '';
+      if (qrCtx) {
+        qrCtx.drawImage(img, 0, 0, qrW, qrH);
+        qrDataUrl = qrCanvas.toDataURL('image/png');
+      }
+
       setTelegramDraftOverride(normalizedHref);
       onSaveTelegram(normalizedHref);
+      if (qrDataUrl) {
+        onSaveTelegramQr(qrDataUrl);
+      }
       setQrDecodedNotice(normalizedHref);
     } catch {
       onError('Erreur lors de la lecture du fichier QR Code.');
@@ -4089,18 +4115,35 @@ function AdminChatbotWorkspace({
           </span>
         </p>
 
-        {/* Optional Telegram QR Code Upload (decoded silently — never shown to visitors) */}
-        <div className="rounded-2xl bg-[#070617]/80 border border-[#229ED9]/25 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#229ED9]/15 border border-[#229ED9]/35 flex items-center justify-center shrink-0 mt-0.5">
-              <QrCode className="w-4 h-4 text-[#7DD3FC]" />
-            </div>
+        {/* Telegram QR Code Upload & Preview (saved in Admin & displayed in Live Chat) */}
+        <div className="rounded-2xl bg-[#070617]/80 border border-[#229ED9]/30 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5">
+            {telegramQrImageUrl ? (
+              <a
+                href={previewHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Ouvrir le compte Telegram"
+                className="w-16 h-16 rounded-xl bg-white p-1 border border-[#229ED9]/45 overflow-hidden shrink-0 shadow-md hover:scale-105 transition-transform"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={telegramQrImageUrl}
+                  alt="QR Code Telegram"
+                  className="w-full h-full object-contain rounded-lg"
+                />
+              </a>
+            ) : (
+              <div className="w-16 h-16 rounded-xl bg-[#229ED9]/15 border border-[#229ED9]/35 flex items-center justify-center shrink-0">
+                <QrCode className="w-6 h-6 text-[#7DD3FC]" />
+              </div>
+            )}
             <div>
               <p className="text-xs font-semibold text-white">
-                Importer un QR Code Telegram (optionnel)
+                QR Code Telegram officiel (affiché dans le Chatbot)
               </p>
               <p className="text-[11px] text-[#A5A3C7] mt-0.5">
-                Déposez l&apos;image de votre QR Code Telegram : le lien du compte est extrait automatiquement et enregistré. Le QR Code reste invisible pour les visiteurs — le bouton Telegram les redirige directement vers ce compte.
+                Déposez l&apos;image de votre QR Code Telegram : le lien du compte est extrait automatiquement et le QR Code est enregistré pour apparaître dans le Chatbot (les visiteurs peuvent scanner ou cliquer pour ouvrir le compte directement).
               </p>
               {qrDecodedNotice && (
                 <p className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-300">
@@ -4113,17 +4156,29 @@ function AdminChatbotWorkspace({
             </div>
           </div>
 
-          <label className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#229ED9]/15 hover:bg-[#229ED9]/25 border border-[#229ED9]/45 px-4 py-2 text-xs font-semibold text-[#7DD3FC] transition-colors cursor-pointer shrink-0">
-            <Upload className="w-3.5 h-3.5" />
-            <span>{qrDecoding ? 'Lecture du QR...' : 'Charger un QR Code'}</span>
-            <input
-              type="file"
-              accept="image/*"
-              onChange={handleTelegramQrUpload}
-              disabled={qrDecoding}
-              className="sr-only"
-            />
-          </label>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <label className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#229ED9]/15 hover:bg-[#229ED9]/25 border border-[#229ED9]/45 px-4 py-2 text-xs font-semibold text-[#7DD3FC] transition-colors cursor-pointer">
+              <Upload className="w-3.5 h-3.5" />
+              <span>{qrDecoding ? 'Lecture du QR...' : 'Changer le QR Code'}</span>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleTelegramQrUpload}
+                disabled={qrDecoding}
+                className="sr-only"
+              />
+            </label>
+            {telegramQrImageUrl && (
+              <button
+                type="button"
+                onClick={() => onSaveTelegramQr('')}
+                className="inline-flex items-center justify-center gap-1 rounded-xl bg-white/5 hover:bg-rose-500/15 border border-white/10 hover:border-rose-400/35 px-3 py-2 text-xs font-medium text-[#A5A3C7] hover:text-rose-300 transition-colors cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Retirer</span>
+              </button>
+            )}
+          </div>
         </div>
       </form>
 

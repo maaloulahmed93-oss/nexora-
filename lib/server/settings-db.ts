@@ -16,6 +16,7 @@ export interface SiteSettingsPayload {
   binanceQrImageUrl?: string;
   trc20QrImageUrl?: string;
   telegramSupportInput?: string;
+  telegramQrImageUrl?: string;
   heroShowcaseImageUrl?: string;
   heroShowcaseFit?: 'cover' | 'contain';
   promoCodes?: SiteSettingsPromoRule[];
@@ -71,7 +72,8 @@ export async function updateSiteSettingsInDb(
       ((key === 'heroShowcaseImageUrl' ||
         key === 'siteLogoUrl' ||
         key === 'binanceQrImageUrl' ||
-        key === 'trc20QrImageUrl') &&
+        key === 'trc20QrImageUrl' ||
+        key === 'telegramQrImageUrl') &&
         value === '')
     ) {
       unsetFields[key] = '';

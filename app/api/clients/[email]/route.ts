@@ -1,11 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
+  deleteClientAccountInDb,
+  deleteClientSubscriptionInDb,
   updateClientProfileInDb,
   updateClientSubscriptionDeliveryInDb,
 } from '@/lib/server/clients-db';
 import type { ClientAccount } from '@/lib/data';
 
 export const dynamic = 'force-dynamic';
+
+const NO_CACHE = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate',
+};
 
 export async function PATCH(
   request: NextRequest,
@@ -62,6 +68,54 @@ export async function PATCH(
     return NextResponse.json(
       { ok: false, error: 'Failed to update client account' },
       { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(
+  request: NextRequest,
+  context: { params: Promise<{ email: string }> }
+) {
+  try {
+    const { email } = await context.params;
+    const decodedEmail = decodeURIComponent(email);
+    const { searchParams } = new URL(request.url);
+    const subscriptionId = searchParams.get('subscriptionId')?.trim();
+
+    if (subscriptionId) {
+      const updated = await deleteClientSubscriptionInDb(
+        decodedEmail,
+        subscriptionId
+      );
+      if (!updated) {
+        return NextResponse.json(
+          { ok: false, error: 'Client account not found' },
+          { status: 404, headers: NO_CACHE }
+        );
+      }
+      return NextResponse.json(
+        { ok: true, account: updated },
+        { headers: NO_CACHE }
+      );
+    }
+
+    const deleted = await deleteClientAccountInDb(decodedEmail);
+    if (!deleted) {
+      return NextResponse.json(
+        { ok: false, error: 'Client account not found' },
+        { status: 404, headers: NO_CACHE }
+      );
+    }
+
+    return NextResponse.json(
+      { ok: true, deletedEmail: decodedEmail.trim().toLowerCase() },
+      { headers: NO_CACHE }
+    );
+  } catch (error) {
+    console.error('DELETE /api/clients/[email] error:', error);
+    return NextResponse.json(
+      { ok: false, error: 'Failed to delete client account' },
+      { status: 500, headers: NO_CACHE }
     );
   }
 }

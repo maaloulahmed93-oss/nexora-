@@ -158,3 +158,34 @@ export async function updateClientSubscriptionDeliveryInDb(
 
   return updated ? stripMongoFields(updated) : null;
 }
+
+export async function deleteClientAccountInDb(
+  email: string
+): Promise<boolean> {
+  const col = await getClientsCollection();
+  const emailLower = email.trim().toLowerCase();
+  const res = await col.deleteOne({ emailLower });
+  return res.deletedCount > 0;
+}
+
+export async function deleteClientSubscriptionInDb(
+  email: string,
+  subscriptionId: string
+): Promise<ClientAccount | null> {
+  const col = await getClientsCollection();
+  const emailLower = email.trim().toLowerCase();
+  const existing = await col.findOne({ emailLower });
+  if (!existing) return null;
+
+  const nextSubs = (existing.subscriptions ?? []).filter(
+    (sub) => sub.id !== subscriptionId
+  );
+
+  const updated = await col.findOneAndUpdate(
+    { emailLower },
+    { $set: { subscriptions: nextSubs, updatedAtMs: Date.now() } },
+    { returnDocument: 'after' }
+  );
+
+  return updated ? stripMongoFields(updated) : null;
+}

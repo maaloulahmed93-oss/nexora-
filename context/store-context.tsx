@@ -171,6 +171,9 @@ interface StoreContextValue {
       activationGuide?: string;
     }
   ) => void;
+  deleteOrder: (orderId: string) => void;
+  deleteClientAccount: (email: string) => void;
+  deleteClientSubscription: (email: string, subscriptionId: string) => void;
   products: Product[];
   getProductById: (id: string) => Product | undefined;
   adminLoggedIn: boolean;
@@ -2453,6 +2456,64 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }).catch(() => undefined);
   };
 
+  const deleteOrder = (orderId: string) => {
+    setOrders((prev) => prev.filter((o) => o.id !== orderId));
+    storeRepository.remove(STORE_STORAGE_KEYS.orders);
+    showToast(`Commande #${orderId} supprimée définitivement`);
+
+    void fetch(`/api/orders/${encodeURIComponent(orderId)}`, {
+      method: 'DELETE',
+      cache: 'no-store',
+    }).catch(() => undefined);
+  };
+
+  const deleteClientAccount = (email: string) => {
+    const cleanEmail = email.trim().toLowerCase();
+    setClientAccounts((prev) => {
+      const next = prev.filter(
+        (acc) => acc.email.trim().toLowerCase() !== cleanEmail
+      );
+      storeRepository.writeJson(STORE_STORAGE_KEYS.clientAccounts, next);
+      return next;
+    });
+    if (user && user.email.trim().toLowerCase() === cleanEmail) {
+      setUser(null);
+      storeRepository.remove(STORE_STORAGE_KEYS.user);
+    }
+    showToast(`Compte client (${cleanEmail}) supprimé définitivement`);
+
+    void fetch(`/api/clients/${encodeURIComponent(cleanEmail)}`, {
+      method: 'DELETE',
+      cache: 'no-store',
+    }).catch(() => undefined);
+  };
+
+  const deleteClientSubscription = (email: string, subscriptionId: string) => {
+    const cleanEmail = email.trim().toLowerCase();
+    setClientAccounts((prev) => {
+      const next = prev.map((acc) => {
+        if (acc.email.trim().toLowerCase() !== cleanEmail) return acc;
+        return {
+          ...acc,
+          subscriptions: acc.subscriptions.filter(
+            (sub) => sub.id !== subscriptionId
+          ),
+        };
+      });
+      storeRepository.writeJson(STORE_STORAGE_KEYS.clientAccounts, next);
+      return next;
+    });
+    showToast('Abonnement supprimé définitivement');
+
+    void fetch(
+      `/api/clients/${encodeURIComponent(cleanEmail)}?subscriptionId=${encodeURIComponent(subscriptionId)}`,
+      {
+        method: 'DELETE',
+        cache: 'no-store',
+      }
+    ).catch(() => undefined);
+  };
+
   const getProductByIdFromStore = (id: string) =>
     products.find((p) => p.id === id);
 
@@ -3086,6 +3147,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         markOrderChatReadByAdmin,
         markOrderActivated,
         updateClientSubscriptionDelivery,
+        deleteOrder,
+        deleteClientAccount,
+        deleteClientSubscription,
         products,
         getProductById: getProductByIdFromStore,
         adminLoggedIn,

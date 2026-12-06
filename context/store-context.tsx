@@ -883,15 +883,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           setUser(savedUser);
         }
 
-        const savedOrders = storeRepository.readJson<DemoOrder[]>(
-          STORE_STORAGE_KEYS.orders
-        );
-        if (savedOrders) {
-          const cleanOrders = savedOrders.filter(
-            (ord) => ord.id !== 'NX-84912' && ord.id !== 'NX-84105'
-          );
-          setOrders(cleanOrders);
-        }
+        storeRepository.remove(STORE_STORAGE_KEYS.orders);
 
         if (!pricesMigrated) {
           storeRepository.writeRaw(
@@ -1495,10 +1487,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }, [user, hydrated]);
 
-  useEffect(() => {
-    if (!hydrated || !hydratedWriteReadyRef.current) return;
-    storeRepository.writeJson(STORE_STORAGE_KEYS.orders, orders);
-  }, [orders, hydrated]);
+  // Orders & their 30h-expiring messages are persisted in MongoDB; do not cache in localStorage.
 
   useEffect(() => {
     if (!hydrated || !hydratedWriteReadyRef.current) return;

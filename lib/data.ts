@@ -648,6 +648,7 @@ export interface OrderChatMessage {
   sender: 'owner' | 'client' | 'system';
   text: string;
   timestamp: string;
+  createdAtMs?: number;
   attachmentUrl?: string;
   guides?: OrderActivationGuide[];
 }

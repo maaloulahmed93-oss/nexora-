@@ -8,6 +8,7 @@ interface OrderDoc extends DemoOrder {
 }
 
 const ORDERS_COLLECTION = 'orders';
+const ORDER_MESSAGES_TTL_MS = 30 * 60 * 60 * 1000; // 30 hours
 let indexesEnsured = false;
 
 async function getOrdersCollection(): Promise<Collection<OrderDoc>> {
@@ -32,14 +33,37 @@ function stripMongoFields(doc: OrderDoc & { _id?: unknown }): DemoOrder {
   return order;
 }
 
+async function purgeExpiredOrderMessagesInDb(
+  col: Collection<OrderDoc>
+): Promise<void> {
+  const cutoffMs = Date.now() - ORDER_MESSAGES_TTL_MS;
+  await Promise.all([
+    col.updateMany(
+      { 'chatMessages.createdAtMs': { $lte: cutoffMs } },
+      { $pull: { chatMessages: { createdAtMs: { $lte: cutoffMs } } } }
+    ),
+    // Backfill cleanup for any legacy messages without createdAtMs when order is >30h old
+    col.updateMany(
+      {
+        updatedAtMs: { $lte: cutoffMs },
+        'chatMessages.0': { $exists: true },
+        'chatMessages.createdAtMs': { $exists: false },
+      },
+      { $set: { chatMessages: [] } }
+    ),
+  ]);
+}
+
 export async function getAllOrdersFromDb(): Promise<DemoOrder[]> {
   const col = await getOrdersCollection();
+  await purgeExpiredOrderMessagesInDb(col);
   const docs = await col.find({}).sort({ createdAtMs: -1 }).toArray();
   return docs.map(stripMongoFields);
 }
 
 export async function getOrderByIdFromDb(id: string): Promise<DemoOrder | null> {
   const col = await getOrdersCollection();
+  await purgeExpiredOrderMessagesInDb(col);
   const doc = await col.findOne({ id });
   return doc ? stripMongoFields(doc) : null;
 }
@@ -48,6 +72,7 @@ export async function getOrdersByEmailFromDb(
   email: string
 ): Promise<DemoOrder[]> {
   const col = await getOrdersCollection();
+  await purgeExpiredOrderMessagesInDb(col);
   const cleanEmail = email.trim().toLowerCase();
   const escaped = cleanEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const docs = await col
@@ -99,8 +124,13 @@ export async function updateOrderInDb(
 
   const updateQuery: Record<string, unknown> = { $set: setFields };
   if (Array.isArray(pushMessages) && pushMessages.length > 0) {
+    const nowMs = Date.now();
+    const stampedMessages = pushMessages.map((msg) => ({
+      ...msg,
+      createdAtMs: msg.createdAtMs ?? nowMs,
+    }));
     updateQuery.$push = {
-      chatMessages: { $each: pushMessages },
+      chatMessages: { $each: stampedMessages },
     };
   }
 

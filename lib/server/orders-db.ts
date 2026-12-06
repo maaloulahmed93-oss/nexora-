@@ -1,6 +1,11 @@
 import { Collection } from 'mongodb';
 import { getDb } from '@/lib/mongodb';
 import type { DemoOrder, OrderChatMessage } from '@/lib/data';
+import {
+  decryptSecretText,
+  encryptSecretText,
+  hashPassword,
+} from '@/lib/server/auth';
 
 interface OrderDoc extends DemoOrder {
   createdAtMs: number;
@@ -27,12 +32,42 @@ async function getOrdersCollection(): Promise<Collection<OrderDoc>> {
   return col;
 }
 
+function encryptChatMessage(msg: OrderChatMessage): OrderChatMessage {
+  return {
+    ...msg,
+    text: encryptSecretText(msg.text) ?? '',
+    guides: msg.guides?.map((g) => ({
+      ...g,
+      guideText: encryptSecretText(g.guideText) ?? '',
+      deliveredLogin: encryptSecretText(g.deliveredLogin),
+      deliveredSecret: encryptSecretText(g.deliveredSecret),
+    })),
+  };
+}
+
+function decryptChatMessage(msg: OrderChatMessage): OrderChatMessage {
+  return {
+    ...msg,
+    text: decryptSecretText(msg.text) ?? '',
+    guides: msg.guides?.map((g) => ({
+      ...g,
+      guideText: decryptSecretText(g.guideText) ?? '',
+      deliveredLogin: decryptSecretText(g.deliveredLogin),
+      deliveredSecret: decryptSecretText(g.deliveredSecret),
+    })),
+  };
+}
+
 function stripMongoFields(doc: OrderDoc & { _id?: unknown }): DemoOrder {
-  const { _id, createdAtMs, updatedAtMs, ...order } = doc;
+  const { _id, createdAtMs, updatedAtMs, customerPassword, ...order } = doc;
   void _id;
   void createdAtMs;
   void updatedAtMs;
-  return order;
+  void customerPassword;
+  return {
+    ...order,
+    chatMessages: (order.chatMessages ?? []).map(decryptChatMessage),
+  };
 }
 
 async function purgeExpiredOrderMessagesInDb(
@@ -93,6 +128,10 @@ export async function createOrderInDb(order: DemoOrder): Promise<DemoOrder> {
   const doc: OrderDoc = {
     ...order,
     customerEmail: order.customerEmail?.trim().toLowerCase(),
+    customerPassword: order.customerPassword
+      ? hashPassword(order.customerPassword)
+      : undefined,
+    chatMessages: (order.chatMessages ?? []).map(encryptChatMessage),
     createdAtMs: now,
     updatedAtMs: now,
   };
@@ -102,7 +141,7 @@ export async function createOrderInDb(order: DemoOrder): Promise<DemoOrder> {
     { upsert: true }
   );
   const saved = await col.findOne({ id: order.id });
-  return saved ? stripMongoFields(saved) : order;
+  return saved ? stripMongoFields(saved) : stripMongoFields(doc);
 }
 
 export async function updateOrderInDb(
@@ -130,10 +169,12 @@ export async function updateOrderInDb(
   const updateQuery: Record<string, unknown> = { $set: setFields };
   if (Array.isArray(pushMessages) && pushMessages.length > 0) {
     const nowMs = Date.now();
-    const stampedMessages = pushMessages.map((msg) => ({
-      ...msg,
-      createdAtMs: msg.createdAtMs ?? nowMs,
-    }));
+    const stampedMessages = pushMessages.map((msg) =>
+      encryptChatMessage({
+        ...msg,
+        createdAtMs: msg.createdAtMs ?? nowMs,
+      })
+    );
     updateQuery.$push = {
       chatMessages: { $each: stampedMessages },
     };

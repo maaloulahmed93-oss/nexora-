@@ -3,6 +3,7 @@ import {
   deleteProductInDb,
   updateProductInDb,
 } from '@/lib/server/products-db';
+import { isAdminAuthenticated } from '@/lib/server/auth';
 import type { Product } from '@/lib/data';
 
 export const dynamic = 'force-dynamic';
@@ -12,6 +13,9 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    if (!isAdminAuthenticated(request)) {
+      return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+    }
     const { id } = await context.params;
     const updates = (await request.json()) as Partial<Product>;
     if (!id || !updates || typeof updates !== 'object') {
@@ -39,10 +43,13 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    if (!isAdminAuthenticated(request)) {
+      return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+    }
     const { id } = await context.params;
     if (!id) {
       return NextResponse.json(

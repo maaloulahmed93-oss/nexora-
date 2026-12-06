@@ -4,6 +4,11 @@ import {
   getClientByEmailFromDb,
   upsertClientAccountInDb,
 } from '@/lib/server/clients-db';
+import {
+  isAdminAuthenticated,
+  isAdminOrMatchingClient,
+  setClientSessionCookie,
+} from '@/lib/server/auth';
 import type { ClientAccount } from '@/lib/data';
 
 export const dynamic = 'force-dynamic';
@@ -19,11 +24,23 @@ export async function GET(request: NextRequest) {
     const email = searchParams.get('email')?.trim();
 
     if (scope === 'all') {
+      if (!isAdminAuthenticated(request)) {
+        return NextResponse.json(
+          { ok: false, error: 'Unauthorized' },
+          { status: 401, headers: NO_CACHE }
+        );
+      }
       const accounts = await getAllClientsFromDb();
       return NextResponse.json({ ok: true, accounts }, { headers: NO_CACHE });
     }
 
     if (email) {
+      if (!isAdminOrMatchingClient(request, email)) {
+        return NextResponse.json(
+          { ok: false, error: 'Unauthorized' },
+          { status: 401, headers: NO_CACHE }
+        );
+      }
       const account = await getClientByEmailFromDb(email);
       return NextResponse.json(
         { ok: true, accounts: account ? [account] : [] },
@@ -51,8 +68,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const cleanEmail = body.email.trim().toLowerCase();
+    const existing = await getClientByEmailFromDb(cleanEmail);
+    if (existing && !isAdminOrMatchingClient(request, cleanEmail)) {
+      return NextResponse.json(
+        { ok: false, error: 'Unauthorized' },
+        { status: 401, headers: NO_CACHE }
+      );
+    }
+
     const account = await upsertClientAccountInDb({
-      email: body.email.trim().toLowerCase(),
+      email: cleanEmail,
       name: body.name || 'Client',
       password: body.password || '',
       telegram: body.telegram || '',
@@ -61,10 +87,14 @@ export async function POST(request: NextRequest) {
       subscriptions: Array.isArray(body.subscriptions) ? body.subscriptions : [],
     });
 
-    return NextResponse.json(
+    const res = NextResponse.json(
       { ok: true, account },
       { status: 201, headers: NO_CACHE }
     );
+    if (!isAdminAuthenticated(request)) {
+      setClientSessionCookie(res, cleanEmail);
+    }
+    return res;
   } catch (error) {
     console.error('POST /api/clients error:', error);
     return NextResponse.json(

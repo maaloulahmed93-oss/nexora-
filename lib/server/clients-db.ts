@@ -1,6 +1,11 @@
 import { Collection } from 'mongodb';
 import { getDb } from '@/lib/mongodb';
 import type { ClientAccount, ClientSubscription } from '@/lib/data';
+import {
+  decryptSecretText,
+  encryptSecretText,
+  hashPassword,
+} from '@/lib/server/auth';
 
 interface ClientAccountDoc extends ClientAccount {
   emailLower: string;
@@ -23,14 +28,63 @@ async function getClientsCollection(): Promise<Collection<ClientAccountDoc>> {
   return col;
 }
 
+function encryptSubscription(sub: ClientSubscription): ClientSubscription {
+  return {
+    ...sub,
+    deliveredLogin: encryptSecretText(sub.deliveredLogin),
+    deliveredSecret: encryptSecretText(sub.deliveredSecret),
+    activationGuide: encryptSecretText(sub.activationGuide),
+  };
+}
+
+function decryptSubscription(sub: ClientSubscription): ClientSubscription {
+  return {
+    ...sub,
+    deliveredLogin: decryptSecretText(sub.deliveredLogin),
+    deliveredSecret: decryptSecretText(sub.deliveredSecret),
+    activationGuide: decryptSecretText(sub.activationGuide),
+  };
+}
+
 function stripMongoFields(
   doc: ClientAccountDoc & { _id?: unknown }
 ): ClientAccount {
-  const { _id, emailLower, updatedAtMs, ...account } = doc;
+  const { _id, emailLower, updatedAtMs, password, ...account } = doc;
   void _id;
   void emailLower;
   void updatedAtMs;
-  return account;
+  void password;
+  return {
+    ...account,
+    password: '',
+    subscriptions: (account.subscriptions ?? []).map(decryptSubscription),
+  };
+}
+
+export async function getClientAuthRecordFromDb(
+  email: string
+): Promise<{ account: ClientAccount; passwordHash: string } | null> {
+  const col = await getClientsCollection();
+  const emailLower = email.trim().toLowerCase();
+  if (!emailLower) return null;
+  const doc = await col.findOne({ emailLower });
+  if (!doc) return null;
+  return {
+    account: stripMongoFields(doc),
+    passwordHash: doc.password || '',
+  };
+}
+
+export async function upgradeClientPasswordHashInDb(
+  email: string,
+  plainPassword: string
+): Promise<void> {
+  const col = await getClientsCollection();
+  const emailLower = email.trim().toLowerCase();
+  await col.updateOne(
+    { emailLower },
+    { $set: { password: hashPassword(plainPassword), updatedAtMs: Date.now() } }
+  );
 }
 
 export async function getAllClientsFromDb(): Promise<ClientAccount[]> {
@@ -62,6 +116,8 @@ export async function upsertClientAccountInDb(
       ...account,
       email: emailLower,
       emailLower,
+      password: hashPassword(account.password || ''),
+      subscriptions: (account.subscriptions ?? []).map(encryptSubscription),
       updatedAtMs: nowMs,
     };
     await col.insertOne(doc);
@@ -71,7 +127,7 @@ export async function upsertClientAccountInDb(
   // Merge subscriptions cleanly by subscription id
   const mergedMap = new Map<string, ClientSubscription>();
   for (const sub of account.subscriptions) {
-    mergedMap.set(sub.id, sub);
+    mergedMap.set(sub.id, encryptSubscription(sub));
   }
   for (const sub of existing.subscriptions ?? []) {
     if (!mergedMap.has(sub.id)) {
@@ -79,10 +135,12 @@ export async function upsertClientAccountInDb(
     }
   }
 
-  const nextAccount: ClientAccount = {
+  const nextAccount = {
     email: emailLower,
     name: account.name || existing.name,
-    password: account.password || existing.password,
+    password: account.password
+      ? hashPassword(account.password)
+      : existing.password,
     telegram: account.telegram || existing.telegram,
     preferredNetwork: account.preferredNetwork || existing.preferredNetwork,
     createdAt: existing.createdAt || account.createdAt,
@@ -94,7 +152,7 @@ export async function upsertClientAccountInDb(
     { $set: { ...nextAccount, emailLower, updatedAtMs: nowMs } }
   );
 
-  return nextAccount;
+  return stripMongoFields({ ...nextAccount, emailLower, updatedAtMs: nowMs });
 }
 
 export async function updateClientProfileInDb(
@@ -136,8 +194,9 @@ export async function updateClientSubscriptionDeliveryInDb(
 
   const updatedSubs = (existing.subscriptions ?? []).map((sub) => {
     if (sub.id !== subscriptionId) return sub;
-    return {
-      ...sub,
+    const dec = decryptSubscription(sub);
+    return encryptSubscription({
+      ...dec,
       ...(delivery.deliveredLogin !== undefined
         ? { deliveredLogin: delivery.deliveredLogin.trim() || undefined }
         : {}),
@@ -147,7 +206,7 @@ export async function updateClientSubscriptionDeliveryInDb(
       ...(delivery.activationGuide !== undefined
         ? { activationGuide: delivery.activationGuide.trim() || undefined }
         : {}),
-    };
+    });
   });
 
   const updated = await col.findOneAndUpdate(

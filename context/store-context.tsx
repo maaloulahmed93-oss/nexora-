@@ -178,6 +178,7 @@ interface StoreContextValue {
   getProductById: (id: string) => Product | undefined;
   adminLoggedIn: boolean;
   loginAdmin: (id: string, password: string) => boolean;
+  loginAdminAsync: (id: string, password: string) => Promise<boolean>;
   logoutAdmin: () => void;
   addProduct: (product: Product) => void;
   updateProduct: (productId: string, updates: Partial<Product>) => void;
@@ -908,6 +909,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
         if (storeRepository.readRaw(STORE_STORAGE_KEYS.adminAuth) === 'true') {
           setAdminLoggedIn(true);
+          void fetch('/api/admin/session', { cache: 'no-store' })
+            .then((r) => r.json())
+            .then((d: { ok?: boolean; authenticated?: boolean }) => {
+              if (d?.ok && d.authenticated === false) {
+                setAdminLoggedIn(false);
+              }
+            })
+            .catch(() => undefined);
         }
 
         const savedPaymentConfig = storeRepository.readJson<
@@ -1824,6 +1833,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const logoutUser = () => {
     setUser(null);
     showToast(t('You have been signed out'));
+    void fetch('/api/clients/logout', { method: 'POST' }).catch(() => undefined);
   };
 
   const updateUserProfile = (updates: Partial<DemoUser>) => {
@@ -2521,14 +2531,44 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (id.trim() === 'Amink' && password.trim() === '51500') {
       setAdminLoggedIn(true);
       showToast('Session Administrateur ouverte');
+      void fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, password }),
+      }).catch(() => undefined);
       return true;
     }
     return false;
   };
 
+  const loginAdminAsync = async (
+    id: string,
+    password: string
+  ): Promise<boolean> => {
+    try {
+      const res = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: id.trim(), password: password.trim() }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+      } | null;
+      if (res.ok && data?.ok) {
+        setAdminLoggedIn(true);
+        showToast('Session Administrateur ouverte');
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  };
+
   const logoutAdmin = () => {
     setAdminLoggedIn(false);
     showToast('Session Administrateur fermée');
+    void fetch('/api/admin/logout', { method: 'POST' }).catch(() => undefined);
   };
 
   const addProduct = (product: Product) => {
@@ -3154,6 +3194,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         getProductById: getProductByIdFromStore,
         adminLoggedIn,
         loginAdmin,
+        loginAdminAsync,
         logoutAdmin,
         addProduct,
         updateProduct,

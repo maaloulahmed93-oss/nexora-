@@ -3,6 +3,7 @@ import {
   deleteChatbotFaqInDb,
   updateChatbotFaqInDb,
 } from '@/lib/server/chatbot-faq-db';
+import { isAdminAuthenticated } from '@/lib/server/auth';
 import type { ChatbotFaqItem } from '@/lib/chatbot-matcher';
 
 export const dynamic = 'force-dynamic';
@@ -12,6 +13,9 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    if (!isAdminAuthenticated(request)) {
+      return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+    }
     const { id } = await context.params;
     const updates = (await request.json()) as Partial<ChatbotFaqItem>;
     if (!id || !updates || typeof updates !== 'object') {
@@ -40,10 +44,13 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    if (!isAdminAuthenticated(request)) {
+      return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+    }
     const { id } = await context.params;
     const deleted = await deleteChatbotFaqInDb(id);
     if (!deleted) {

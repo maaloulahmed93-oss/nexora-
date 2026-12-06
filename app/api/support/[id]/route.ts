@@ -3,14 +3,18 @@ import {
   deleteSupportMessageInDb,
   markSupportMessageReadInDb,
 } from '@/lib/server/support-db';
+import { isAdminAuthenticated } from '@/lib/server/auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function PATCH(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    if (!isAdminAuthenticated(request)) {
+      return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+    }
     const { id } = await context.params;
     const updated = await markSupportMessageReadInDb(id);
     if (!updated) {
@@ -30,10 +34,13 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    if (!isAdminAuthenticated(request)) {
+      return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+    }
     const { id } = await context.params;
     const deleted = await deleteSupportMessageInDb(id);
     if (!deleted) {

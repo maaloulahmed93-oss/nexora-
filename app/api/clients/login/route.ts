@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getClientByEmailFromDb } from '@/lib/server/clients-db';
+import {
+  getClientAuthRecordFromDb,
+  upgradeClientPasswordHashInDb,
+} from '@/lib/server/clients-db';
+import { setClientSessionCookie, verifyPassword } from '@/lib/server/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,22 +23,31 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const account = await getClientByEmailFromDb(email);
-    if (!account) {
+    const record = await getClientAuthRecordFromDb(email);
+    if (!record) {
       return NextResponse.json(
         { ok: false, code: 'NOT_FOUND' },
         { status: 404 }
       );
     }
 
-    if (account.password !== password) {
+    if (!verifyPassword(password, record.passwordHash)) {
       return NextResponse.json(
         { ok: false, code: 'WRONG_PASSWORD' },
         { status: 401 }
       );
     }
 
-    return NextResponse.json({ ok: true, account });
+    if (record.passwordHash && !record.passwordHash.startsWith('scrypt$')) {
+      void upgradeClientPasswordHashInDb(email, password).catch(() => undefined);
+    }
+
+    const res = NextResponse.json(
+      { ok: true, account: record.account },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
+    setClientSessionCookie(res, email);
+    return res;
   } catch (error) {
     console.error('POST /api/clients/login error:', error);
     return NextResponse.json(

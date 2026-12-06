@@ -5,6 +5,10 @@ import {
   updateClientProfileInDb,
   updateClientSubscriptionDeliveryInDb,
 } from '@/lib/server/clients-db';
+import {
+  isAdminAuthenticated,
+  isAdminOrMatchingClient,
+} from '@/lib/server/auth';
 import type { ClientAccount } from '@/lib/data';
 
 export const dynamic = 'force-dynamic';
@@ -34,6 +38,12 @@ export async function PATCH(
     };
 
     if (body?.action === 'delivery' && body.subscriptionId && body.delivery) {
+      if (!isAdminAuthenticated(request)) {
+        return NextResponse.json(
+          { ok: false, error: 'Unauthorized' },
+          { status: 401, headers: NO_CACHE }
+        );
+      }
       const updated = await updateClientSubscriptionDeliveryInDb(
         decodedEmail,
         body.subscriptionId,
@@ -49,6 +59,12 @@ export async function PATCH(
     }
 
     if (body?.action === 'profile' && body.profile) {
+      if (!isAdminOrMatchingClient(request, decodedEmail)) {
+        return NextResponse.json(
+          { ok: false, error: 'Unauthorized' },
+          { status: 401, headers: NO_CACHE }
+        );
+      }
       const updated = await updateClientProfileInDb(decodedEmail, body.profile);
       if (!updated) {
         return NextResponse.json(
@@ -77,6 +93,12 @@ export async function DELETE(
   context: { params: Promise<{ email: string }> }
 ) {
   try {
+    if (!isAdminAuthenticated(request)) {
+      return NextResponse.json(
+        { ok: false, error: 'Unauthorized' },
+        { status: 401, headers: NO_CACHE }
+      );
+    }
     const { email } = await context.params;
     const decodedEmail = decodeURIComponent(email);
     const { searchParams } = new URL(request.url);

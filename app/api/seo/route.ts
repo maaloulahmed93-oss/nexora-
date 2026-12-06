@@ -4,6 +4,7 @@ import {
   updateSeoConfigInDb,
   type SeoConfigPayload,
 } from '@/lib/server/seo-db';
+import { isAdminAuthenticated } from '@/lib/server/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,6 +27,12 @@ export async function GET() {
 
 export async function PATCH(request: NextRequest) {
   try {
+    if (!isAdminAuthenticated(request)) {
+      return NextResponse.json(
+        { ok: false, error: 'Unauthorized' },
+        { status: 401, headers: NO_CACHE }
+      );
+    }
     const body = (await request.json()) as Partial<SeoConfigPayload>;
     if (!body || typeof body !== 'object') {
       return NextResponse.json(

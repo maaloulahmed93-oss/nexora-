@@ -3,6 +3,7 @@ import {
   createChatbotFaqInDb,
   getAllChatbotFaqsFromDb,
 } from '@/lib/server/chatbot-faq-db';
+import { isAdminAuthenticated } from '@/lib/server/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,6 +26,9 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
+    if (!isAdminAuthenticated(request)) {
+      return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+    }
     const body = (await request.json()) as {
       id?: string;
       category?: string;

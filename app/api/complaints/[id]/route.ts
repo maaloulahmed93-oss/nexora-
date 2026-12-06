@@ -3,6 +3,7 @@ import {
   deleteComplaintInDb,
   updateComplaintInDb,
 } from '@/lib/server/complaints-db';
+import { isAdminAuthenticated } from '@/lib/server/auth';
 import type { ComplaintStatus } from '@/lib/data';
 
 export const dynamic = 'force-dynamic';
@@ -12,6 +13,9 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    if (!isAdminAuthenticated(request)) {
+      return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+    }
     const { id } = await context.params;
     const body = (await request.json()) as {
       status?: ComplaintStatus;
@@ -38,10 +42,13 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    if (!isAdminAuthenticated(request)) {
+      return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+    }
     const { id } = await context.params;
     const deleted = await deleteComplaintInDb(id);
     if (!deleted) {

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/mongodb';
+import { isAdminAuthenticated } from '@/lib/server/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,6 +16,13 @@ const TEST_DATA_COLLECTIONS = [
 
 export async function POST(req: NextRequest) {
   try {
+    if (!isAdminAuthenticated(req)) {
+      return NextResponse.json(
+        { ok: false, error: 'Accès administrateur requis.' },
+        { status: 401, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+
     const body = (await req.json().catch(() => null)) as {
       confirm?: string;
     } | null;

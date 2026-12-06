@@ -16,6 +16,7 @@ import {
   translateTextGoogle,
 } from '@/lib/server/chat-translate';
 import { normalizeTelegramHref, type ChatbotMessage } from '@/lib/data';
+import { isAdminAuthenticated } from '@/lib/server/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +31,12 @@ export async function GET(request: NextRequest) {
     const threadId = searchParams.get('threadId')?.trim();
 
     if (scope === 'all') {
+      if (!isAdminAuthenticated(request)) {
+        return NextResponse.json(
+          { ok: false, error: 'Unauthorized' },
+          { status: 401, headers: NO_CACHE_HEADERS }
+        );
+      }
       const threads = await getAllChatbotThreadsFromDb();
       return NextResponse.json(
         { ok: true, threads },

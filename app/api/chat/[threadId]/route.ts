@@ -6,6 +6,7 @@ import {
   updateChatbotThreadStatusInDb,
 } from '@/lib/server/chat-db';
 import type { ChatbotMessage, ChatbotThreadStatus } from '@/lib/data';
+import { isAdminAuthenticated } from '@/lib/server/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +31,9 @@ export async function PATCH(
     }
 
     if (body.action === 'reply') {
+      if (!isAdminAuthenticated(request)) {
+        return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+      }
       if (!body.message?.id || !body.message?.text) {
         return NextResponse.json(
           { ok: false, error: 'Missing reply message' },
@@ -56,6 +60,9 @@ export async function PATCH(
     }
 
     if (body.action === 'status' && body.status) {
+      if (!isAdminAuthenticated(request)) {
+        return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+      }
       const updated = await updateChatbotThreadStatusInDb(
         threadId,
         body.status
@@ -83,10 +90,13 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ threadId: string }> }
 ) {
   try {
+    if (!isAdminAuthenticated(request)) {
+      return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+    }
     const { threadId } = await context.params;
     const deleted = await deleteChatbotThreadInDb(threadId);
     if (!deleted) {

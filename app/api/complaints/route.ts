@@ -4,6 +4,10 @@ import {
   getAllComplaintsFromDb,
   getComplaintsByEmailFromDb,
 } from '@/lib/server/complaints-db';
+import {
+  isAdminAuthenticated,
+  isAdminOrMatchingClient,
+} from '@/lib/server/auth';
 import type { ClientComplaint } from '@/lib/data';
 
 export const dynamic = 'force-dynamic';
@@ -19,11 +23,23 @@ export async function GET(request: NextRequest) {
     const email = searchParams.get('email')?.trim();
 
     if (scope === 'all') {
+      if (!isAdminAuthenticated(request)) {
+        return NextResponse.json(
+          { ok: false, error: 'Unauthorized' },
+          { status: 401, headers: NO_CACHE }
+        );
+      }
       const complaints = await getAllComplaintsFromDb();
       return NextResponse.json({ ok: true, complaints }, { headers: NO_CACHE });
     }
 
     if (email) {
+      if (!isAdminOrMatchingClient(request, email)) {
+        return NextResponse.json(
+          { ok: false, error: 'Unauthorized' },
+          { status: 401, headers: NO_CACHE }
+        );
+      }
       const complaints = await getComplaintsByEmailFromDb(email);
       return NextResponse.json({ ok: true, complaints }, { headers: NO_CACHE });
     }
@@ -48,6 +64,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { ok: false, error: 'Missing required complaint fields' },
         { status: 400 }
+      );
+    }
+
+    if (!isAdminOrMatchingClient(request, body.clientEmail)) {
+      return NextResponse.json(
+        { ok: false, error: 'Unauthorized' },
+        { status: 401, headers: NO_CACHE }
       );
     }
 

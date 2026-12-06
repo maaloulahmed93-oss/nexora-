@@ -5,6 +5,7 @@ import {
   updateSiteSettingsInDb,
   type SiteSettingsPayload,
 } from '@/lib/server/settings-db';
+import { isAdminAuthenticated } from '@/lib/server/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,6 +27,9 @@ export async function GET() {
 
 export async function PATCH(request: NextRequest) {
   try {
+    if (!isAdminAuthenticated(request)) {
+      return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+    }
     const updates = (await request.json()) as Partial<SiteSettingsPayload>;
     if (!updates || typeof updates !== 'object') {
       return NextResponse.json(
@@ -45,8 +49,11 @@ export async function PATCH(request: NextRequest) {
   }
 }
 
-export async function DELETE() {
+export async function DELETE(request: NextRequest) {
   try {
+    if (!isAdminAuthenticated(request)) {
+      return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+    }
     await resetSiteSettingsInDb();
     return NextResponse.json({ ok: true });
   } catch (error) {

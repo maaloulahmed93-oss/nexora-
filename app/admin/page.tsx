@@ -105,7 +105,7 @@ export default function AdminPage() {
   const {
     isHydrated,
     adminLoggedIn,
-    loginAdmin,
+    loginAdminAsync,
     logoutAdmin,
     products,
     addProduct,
@@ -390,9 +390,9 @@ export default function AdminPage() {
     settingsSidebarModule,
   ];
 
-  const handleAdminLogin = (e: React.FormEvent) => {
+  const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    const ok = loginAdmin(adminId, adminPassword);
+    const ok = await loginAdminAsync(adminId, adminPassword);
     if (!ok) {
       setLoginError('ID ou mot de passe administrateur incorrect.');
       return;

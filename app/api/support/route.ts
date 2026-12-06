@@ -4,11 +4,15 @@ import {
   getAllSupportMessagesFromDb,
   type SupportMessageRecord,
 } from '@/lib/server/support-db';
+import { isAdminAuthenticated } from '@/lib/server/auth';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    if (!isAdminAuthenticated(request)) {
+      return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+    }
     const messages = await getAllSupportMessagesFromDb();
     return NextResponse.json({ ok: true, messages });
   } catch (error) {

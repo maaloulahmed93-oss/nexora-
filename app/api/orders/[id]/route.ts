@@ -4,6 +4,10 @@ import {
   getOrderByIdFromDb,
   updateOrderInDb,
 } from '@/lib/server/orders-db';
+import {
+  isAdminAuthenticated,
+  isAdminOrMatchingClient,
+} from '@/lib/server/auth';
 import type { DemoOrder, OrderChatMessage } from '@/lib/data';
 
 export const dynamic = 'force-dynamic';
@@ -13,7 +17,7 @@ const NO_CACHE = {
 };
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -23,6 +27,12 @@ export async function GET(
       return NextResponse.json(
         { ok: false, error: 'Order not found' },
         { status: 404 }
+      );
+    }
+    if (!isAdminOrMatchingClient(request, order.customerEmail)) {
+      return NextResponse.json(
+        { ok: false, error: 'Unauthorized' },
+        { status: 401, headers: NO_CACHE }
       );
     }
     return NextResponse.json({ ok: true, order }, { headers: NO_CACHE });
@@ -41,10 +51,39 @@ export async function PATCH(
 ) {
   try {
     const { id } = await context.params;
+    const existing = await getOrderByIdFromDb(id);
+    if (!existing) {
+      return NextResponse.json(
+        { ok: false, error: 'Order not found' },
+        { status: 404 }
+      );
+    }
+
     const body = (await request.json()) as {
       updates?: Partial<DemoOrder>;
       pushMessages?: OrderChatMessage[];
     };
+
+    const isAdminAction =
+      body?.updates?.status !== undefined ||
+      body?.updates?.chatUnlocked !== undefined ||
+      body?.updates?.deliveryNote !== undefined ||
+      (Array.isArray(body?.pushMessages) &&
+        body.pushMessages.some((m) => m.sender === 'owner'));
+
+    if (isAdminAction) {
+      if (!isAdminAuthenticated(request)) {
+        return NextResponse.json(
+          { ok: false, error: 'Unauthorized' },
+          { status: 401, headers: NO_CACHE }
+        );
+      }
+    } else if (!isAdminOrMatchingClient(request, existing.customerEmail)) {
+      return NextResponse.json(
+        { ok: false, error: 'Unauthorized' },
+        { status: 401, headers: NO_CACHE }
+      );
+    }
 
     const updated = await updateOrderInDb(
       id,
@@ -68,10 +107,16 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    if (!isAdminAuthenticated(request)) {
+      return NextResponse.json(
+        { ok: false, error: 'Unauthorized' },
+        { status: 401, headers: NO_CACHE }
+      );
+    }
     const { id } = await context.params;
     const deleted = await deleteOrderInDb(id);
     if (!deleted) {

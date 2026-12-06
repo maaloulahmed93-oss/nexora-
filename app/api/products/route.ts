@@ -3,6 +3,7 @@ import {
   createProductInDb,
   getAllProductsFromDb,
 } from '@/lib/server/products-db';
+import { isAdminAuthenticated } from '@/lib/server/auth';
 import type { Product } from '@/lib/data';
 
 export const dynamic = 'force-dynamic';
@@ -25,6 +26,9 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
+    if (!isAdminAuthenticated(request)) {
+      return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+    }
     const body = (await request.json()) as Partial<Product>;
     if (!body || !body.id || !body.slug || !body.name) {
       return NextResponse.json(

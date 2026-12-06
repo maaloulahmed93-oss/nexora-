@@ -6,6 +6,11 @@ import {
   getOrdersByEmailFromDb,
 } from '@/lib/server/orders-db';
 import { getSiteSettingsFromDb } from '@/lib/server/settings-db';
+import {
+  isAdminAuthenticated,
+  isAdminOrMatchingClient,
+  setClientSessionCookie,
+} from '@/lib/server/auth';
 import type { DemoOrder } from '@/lib/data';
 
 const DEFAULT_SERVER_PROMO_CODES = [
@@ -30,19 +35,40 @@ export async function GET(request: NextRequest) {
     const email = searchParams.get('email')?.trim();
 
     if (scope === 'all') {
+      if (!isAdminAuthenticated(request)) {
+        return NextResponse.json(
+          { ok: false, error: 'Unauthorized' },
+          { status: 401, headers: NO_CACHE }
+        );
+      }
       const orders = await getAllOrdersFromDb();
       return NextResponse.json({ ok: true, orders }, { headers: NO_CACHE });
     }
 
     if (orderId) {
       const order = await getOrderByIdFromDb(orderId);
+      if (!order) {
+        return NextResponse.json({ ok: true, orders: [] }, { headers: NO_CACHE });
+      }
+      if (!isAdminOrMatchingClient(request, order.customerEmail)) {
+        return NextResponse.json(
+          { ok: false, error: 'Unauthorized' },
+          { status: 401, headers: NO_CACHE }
+        );
+      }
       return NextResponse.json(
-        { ok: true, orders: order ? [order] : [] },
+        { ok: true, orders: [order] },
         { headers: NO_CACHE }
       );
     }
 
     if (email) {
+      if (!isAdminOrMatchingClient(request, email)) {
+        return NextResponse.json(
+          { ok: false, error: 'Unauthorized' },
+          { status: 401, headers: NO_CACHE }
+        );
+      }
       const orders = await getOrdersByEmailFromDb(email);
       return NextResponse.json({ ok: true, orders }, { headers: NO_CACHE });
     }
@@ -114,10 +140,14 @@ export async function POST(request: NextRequest) {
     };
 
     const created = await createOrderInDb(orderToSave);
-    return NextResponse.json(
+    const res = NextResponse.json(
       { ok: true, order: created },
       { status: 201, headers: NO_CACHE }
     );
+    if (!isAdminAuthenticated(request) && created.customerEmail) {
+      setClientSessionCookie(res, created.customerEmail);
+    }
+    return res;
   } catch (error) {
     console.error('POST /api/orders error:', error);
     return NextResponse.json(

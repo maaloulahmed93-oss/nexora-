@@ -233,6 +233,19 @@ export default function AdminPage() {
   const [editActivationGuide, setEditActivationGuide] = useState('');
   const [editIsPopularHome, setEditIsPopularHome] = useState(true);
 
+  // Quick Verify & Activate modal/panel state inside Commandes & Preuves
+  const [quickVerifyOrderId, setQuickVerifyOrderId] = useState<string | null>(null);
+  const [quickVerifyLogin, setQuickVerifyLogin] = useState('');
+  const [quickVerifySecret, setQuickVerifySecret] = useState('');
+  const [quickVerifyGuide, setQuickVerifyGuide] = useState('');
+  const [quickProofZoomUrl, setQuickProofZoomUrl] = useState<string | null>(null);
+
+  // Inline delivery editor inside Comptes Activés
+  const [editingSubKey, setEditingSubKey] = useState<string | null>(null);
+  const [editSubLogin, setEditSubLogin] = useState('');
+  const [editSubSecret, setEditSubSecret] = useState('');
+  const [editSubGuide, setEditSubGuide] = useState('');
+
   const previewAnnualPrice = useMemo(() => {
     const num = Number(annualPrice);
     return Number.isFinite(num) && num > 0 ? Math.round(num) : 79;
@@ -2134,71 +2147,275 @@ export default function AdminPage() {
 
             {/* MODULE 4: ORDERS & BINANCE PROOFS (Standalone Module) */}
             {effectiveModule === 'orders' && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {orders.map((order) => (
-                  <div
-                    key={order.id}
-                    className="rounded-2xl bg-[#0D0B24] border border-white/10 p-5 flex flex-col justify-between gap-4"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono-tabular font-bold text-sm text-white">
-                          #{order.id}
-                        </span>
-                        <span
-                          className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
-                            order.status === 'Compte activé' ||
-                            order.status === 'Livré'
-                              ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
-                              : 'bg-amber-500/15 border-amber-400/35 text-amber-300'
+              <div className="space-y-4">
+                {orders.length === 0 ? (
+                  <div className="rounded-3xl bg-[#0D0B24] border border-white/10 p-8 text-center text-sm text-[#A5A3C7]">
+                    Aucune commande reçue pour le moment.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    {orders.map((order) => {
+                      const isActivated =
+                        order.status === 'Compte activé' ||
+                        order.status === 'Livré';
+                      const isQuickVerifying = quickVerifyOrderId === order.id;
+                      const clientMsgs = (order.chatMessages ?? []).filter(
+                        (m) => m.sender === 'client'
+                      );
+                      const lastClientMsg =
+                        clientMsgs[clientMsgs.length - 1] ?? null;
+
+                      const openQuickVerify = () => {
+                        if (isQuickVerifying) {
+                          setQuickVerifyOrderId(null);
+                          return;
+                        }
+                        const firstItem = order.items?.[0];
+                        const matchedProd = firstItem
+                          ? products.find((p) => p.id === firstItem.productId)
+                          : undefined;
+                        setQuickVerifyOrderId(order.id);
+                        setQuickVerifyLogin('');
+                        setQuickVerifySecret('');
+                        setQuickVerifyGuide(
+                          matchedProd?.activationGuide ?? ''
+                        );
+                      };
+
+                      return (
+                        <div
+                          key={order.id}
+                          className={`rounded-2xl bg-[#0D0B24] border p-5 flex flex-col justify-between gap-4 ${
+                            isActivated
+                              ? 'border-emerald-500/35'
+                              : order.proofImageUrl
+                                ? 'border-amber-400/40'
+                                : 'border-white/10'
                           }`}
                         >
-                          {order.status}
-                        </span>
-                      </div>
-                      <p className="mt-2 text-xs text-[#A5A3C7]">
-                        Client :{' '}
-                        <span className="text-white font-medium">
-                          {order.customerName ?? `Client ${paymentConfig.siteName || 'Maxxstram'}`}
-                        </span>{' '}
-                        ({order.customerEmail ?? '—'})
-                      </p>
-                      <p className="mt-1 text-xs text-[#C7C5E2]">
-                        {order.itemsSummary}
-                      </p>
-                      <div className="mt-2 flex items-center justify-between text-xs">
-                        <span className="text-[#A5A3C7]">
-                          {order.paymentMethod}
-                        </span>
-                        <span className="font-mono-tabular font-bold text-white">
-                          {order.totalUsdt} $
-                        </span>
-                      </div>
-                    </div>
+                          <div className="space-y-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono-tabular font-bold text-sm text-white">
+                                #{order.id}
+                              </span>
+                              <span
+                                className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
+                                  isActivated
+                                    ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
+                                    : 'bg-amber-500/15 border-amber-400/35 text-amber-300'
+                                }`}
+                              >
+                                {order.status}
+                              </span>
+                            </div>
 
-                    <div className="pt-3 border-t border-white/10 flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => openClientProofChat(order.id)}
-                        className="flex-1 rounded-full bg-[#191442] hover:bg-[#231D5B] border border-[#8B5CF6]/50 py-2 px-3 text-xs font-semibold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-                      >
-                        <MessageSquare className="w-3.5 h-3.5 text-[#C4B5FD]" />
-                        <span>Preuve &amp; Chat</span>
-                      </button>
-                      {order.status !== 'Compte activé' &&
-                        order.status !== 'Livré' && (
-                          <button
-                            type="button"
-                            onClick={() => openClientProofChat(order.id)}
-                            className="flex-1 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 py-2 px-3 text-xs font-semibold text-emerald-200 inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-                          >
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>Vérifier &amp; activer</span>
-                          </button>
-                        )}
+                            <div>
+                              <p className="text-xs text-[#A5A3C7]">
+                                Client :{' '}
+                                <span className="text-white font-medium">
+                                  {order.customerName ??
+                                    `Client ${paymentConfig.siteName || 'Maxxstram'}`}
+                                </span>{' '}
+                                ({order.customerEmail ?? '—'})
+                              </p>
+                              <p className="mt-1 text-xs text-[#C7C5E2]">
+                                {order.itemsSummary}
+                              </p>
+                              <div className="mt-2 flex items-center justify-between text-xs">
+                                <span className="text-[#A5A3C7]">
+                                  {order.paymentMethod}
+                                  {order.txReference
+                                    ? ` · TX: ${order.txReference}`
+                                    : ''}
+                                </span>
+                                <span className="font-mono-tabular font-bold text-white">
+                                  {order.totalUsdt} $
+                                </span>
+                              </div>
+                            </div>
+
+                            {/* Payment Proof Preview inside Order Card */}
+                            {order.proofImageUrl ? (
+                              <div className="rounded-xl bg-[#070617]/90 border border-emerald-400/30 p-2.5 flex items-center gap-3">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setQuickProofZoomUrl(order.proofImageUrl!)
+                                  }
+                                  className="shrink-0 rounded-lg overflow-hidden border border-white/15 cursor-zoom-in"
+                                  title="Agrandir la preuve de paiement"
+                                >
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img
+                                    src={order.proofImageUrl}
+                                    alt="Preuve de paiement"
+                                    className="w-20 h-14 object-cover"
+                                  />
+                                </button>
+                                <div className="min-w-0 flex-1 text-[11px]">
+                                  <p className="font-semibold text-emerald-300">
+                                    Preuve de paiement reçue
+                                  </p>
+                                  <p className="text-[#A5A3C7] truncate">
+                                    {order.proofFileName || 'Capture Binance'}
+                                  </p>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setQuickProofZoomUrl(order.proofImageUrl!)
+                                    }
+                                    className="mt-1 text-[#67E8F9] hover:underline font-semibold cursor-pointer"
+                                  >
+                                    Voir l&apos;image en grand
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="rounded-xl bg-[#070617]/70 border border-white/10 px-3 py-2 text-[11px] text-[#A5A3C7]">
+                                En attente de la capture d&apos;écran du client...
+                              </div>
+                            )}
+
+                            {/* Latest Client Message inside Order Card */}
+                            {lastClientMsg && (
+                              <div className="rounded-xl bg-[#161336]/90 border border-[#8B5CF6]/35 px-3 py-2 text-xs">
+                                <p className="text-[10px] font-semibold text-[#C4B5FD] mb-0.5">
+                                  Dernier message du client ({lastClientMsg.timestamp}) :
+                                </p>
+                                <p className="text-[#E2E0F5] line-clamp-2">
+                                  {lastClientMsg.text}
+                                </p>
+                              </div>
+                            )}
+
+                            {/* Inline Quick Verify & Activate Form */}
+                            {isQuickVerifying && !isActivated && (
+                              <form
+                                onSubmit={(e) => {
+                                  e.preventDefault();
+                                  markOrderActivated(order.id, {
+                                    login: quickVerifyLogin,
+                                    secret: quickVerifySecret,
+                                    guideText: quickVerifyGuide,
+                                  });
+                                  setQuickVerifyOrderId(null);
+                                }}
+                                className="rounded-2xl bg-[#070617] border border-emerald-400/45 p-3.5 space-y-2.5"
+                              >
+                                <p className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  <span>
+                                    Activer &amp; envoyer le code + guide au client
+                                  </span>
+                                </p>
+                                <input
+                                  type="text"
+                                  value={quickVerifyLogin}
+                                  onChange={(e) =>
+                                    setQuickVerifyLogin(e.target.value)
+                                  }
+                                  placeholder="Code d'activation / Identifiant Xtream / URL..."
+                                  required
+                                  className="w-full rounded-xl bg-[#0D0B24] border border-white/15 px-3 py-2 text-xs text-white placeholder-[#7674A0] focus:outline-none focus:border-emerald-400"
+                                />
+                                <input
+                                  type="text"
+                                  value={quickVerifySecret}
+                                  onChange={(e) =>
+                                    setQuickVerifySecret(e.target.value)
+                                  }
+                                  placeholder="Mot de passe / PIN (optionnel)"
+                                  className="w-full rounded-xl bg-[#0D0B24] border border-white/15 px-3 py-2 text-xs text-white placeholder-[#7674A0] focus:outline-none focus:border-emerald-400"
+                                />
+                                <textarea
+                                  rows={3}
+                                  value={quickVerifyGuide}
+                                  onChange={(e) =>
+                                    setQuickVerifyGuide(e.target.value)
+                                  }
+                                  placeholder="Guide d'installation / Description envoyée automatiquement au client..."
+                                  className="w-full rounded-xl bg-[#0D0B24] border border-white/15 px-3 py-2 text-xs text-white placeholder-[#7674A0] focus:outline-none focus:border-emerald-400"
+                                />
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="submit"
+                                    className="flex-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#070617] font-bold py-2 px-3 text-xs cursor-pointer"
+                                  >
+                                    Confirmer &amp; Activer (12 Mois)
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setQuickVerifyOrderId(null)}
+                                    className="rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 px-3 py-2 text-xs text-[#C7C5E2] cursor-pointer"
+                                  >
+                                    Annuler
+                                  </button>
+                                </div>
+                              </form>
+                            )}
+                          </div>
+
+                          <div className="pt-3 border-t border-white/10 flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => openClientProofChat(order.id)}
+                              className="flex-1 rounded-full bg-[#191442] hover:bg-[#231D5B] border border-[#8B5CF6]/50 py-2 px-3 text-xs font-semibold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                            >
+                              <MessageSquare className="w-3.5 h-3.5 text-[#C4B5FD]" />
+                              <span>Preuve &amp; Chat</span>
+                            </button>
+                            {!isActivated && (
+                              <button
+                                type="button"
+                                onClick={openQuickVerify}
+                                className="flex-1 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 py-2 px-3 text-xs font-semibold text-emerald-200 inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>
+                                  {isQuickVerifying
+                                    ? 'Fermer'
+                                    : 'Vérifier & activer'}
+                                </span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Proof Lightbox Modal */}
+                {quickProofZoomUrl && (
+                  <div
+                    onClick={() => setQuickProofZoomUrl(null)}
+                    className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+                  >
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="relative max-w-3xl w-full rounded-2xl bg-[#0D0B24] border border-white/20 p-3 space-y-2"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-white">
+                          Preuve de paiement
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setQuickProofZoomUrl(null)}
+                          className="rounded-lg bg-white/10 hover:bg-white/20 px-2.5 py-1 text-xs text-white cursor-pointer"
+                        >
+                          Fermer
+                        </button>
+                      </div>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={quickProofZoomUrl}
+                        alt="Preuve agrandie"
+                        className="w-full max-h-[75vh] object-contain rounded-xl bg-[#070617]"
+                      />
                     </div>
                   </div>
-                ))}
+                )}
               </div>
             )}
 
@@ -2431,6 +2648,77 @@ export default function AdminPage() {
                                     </div>
                                   </div>
 
+                                  {sub.deliveredLogin && (
+                                    <div className="rounded-xl bg-emerald-500/10 border border-emerald-400/30 px-3 py-2 text-[11px] space-y-0.5 font-mono-tabular">
+                                      <p className="text-emerald-200 truncate">
+                                        <span className="text-[#A5A3C7]">Code / Login :</span>{' '}
+                                        {sub.deliveredLogin}
+                                      </p>
+                                      {sub.deliveredSecret && (
+                                        <p className="text-emerald-200 truncate">
+                                          <span className="text-[#A5A3C7]">Pass / PIN :</span>{' '}
+                                          {sub.deliveredSecret}
+                                        </p>
+                                      )}
+                                    </div>
+                                  )}
+
+                                  {editingSubKey === `${acc.email}__${sub.id}` && (
+                                    <form
+                                      onSubmit={(e) => {
+                                        e.preventDefault();
+                                        updateClientSubscriptionDelivery(
+                                          acc.email,
+                                          sub.id,
+                                          {
+                                            deliveredLogin: editSubLogin,
+                                            deliveredSecret: editSubSecret,
+                                            activationGuide: editSubGuide,
+                                          }
+                                        );
+                                        setEditingSubKey(null);
+                                      }}
+                                      className="rounded-xl bg-[#0D0B24] border border-[#8B5CF6]/45 p-3 space-y-2"
+                                    >
+                                      <input
+                                        type="text"
+                                        value={editSubLogin}
+                                        onChange={(e) => setEditSubLogin(e.target.value)}
+                                        placeholder="Code / Identifiant..."
+                                        className="w-full rounded-lg bg-[#070617] border border-white/15 px-2.5 py-1.5 text-xs text-white"
+                                      />
+                                      <input
+                                        type="text"
+                                        value={editSubSecret}
+                                        onChange={(e) => setEditSubSecret(e.target.value)}
+                                        placeholder="Mot de passe / PIN..."
+                                        className="w-full rounded-lg bg-[#070617] border border-white/15 px-2.5 py-1.5 text-xs text-white"
+                                      />
+                                      <textarea
+                                        rows={2}
+                                        value={editSubGuide}
+                                        onChange={(e) => setEditSubGuide(e.target.value)}
+                                        placeholder="Guide d'installation..."
+                                        className="w-full rounded-lg bg-[#070617] border border-white/15 px-2.5 py-1.5 text-xs text-white"
+                                      />
+                                      <div className="flex items-center gap-2">
+                                        <button
+                                          type="submit"
+                                          className="nexora-btn-primary rounded-lg px-3 py-1 text-[11px] font-semibold text-white cursor-pointer"
+                                        >
+                                          Enregistrer
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => setEditingSubKey(null)}
+                                          className="rounded-lg bg-white/5 px-3 py-1 text-[11px] text-[#A5A3C7] cursor-pointer"
+                                        >
+                                          Annuler
+                                        </button>
+                                      </div>
+                                    </form>
+                                  )}
+
                                   {subComplaints.length > 0 && (
                                     <div className="rounded-xl bg-rose-500/15 border border-rose-400/40 px-3 py-2 text-[11px] text-rose-200 flex items-center justify-between gap-2">
                                       <span className="font-semibold truncate">
@@ -2449,7 +2737,25 @@ export default function AdminPage() {
                                     </div>
                                   )}
 
-                                  <div className="pt-2 border-t border-white/10 flex justify-end">
+                                  <div className="pt-2 border-t border-white/10 flex flex-wrap justify-between gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const key = `${acc.email}__${sub.id}`;
+                                        if (editingSubKey === key) {
+                                          setEditingSubKey(null);
+                                          return;
+                                        }
+                                        setEditingSubKey(key);
+                                        setEditSubLogin(sub.deliveredLogin ?? '');
+                                        setEditSubSecret(sub.deliveredSecret ?? '');
+                                        setEditSubGuide(sub.activationGuide ?? '');
+                                      }}
+                                      className="rounded-full bg-white/5 hover:bg-white/10 border border-white/15 px-3 py-1 text-[11px] font-semibold text-[#D1CFE8] inline-flex items-center gap-1 cursor-pointer"
+                                    >
+                                      <Pencil className="w-3 h-3" />
+                                      <span>Code &amp; Guide</span>
+                                    </button>
                                     <button
                                       type="button"
                                       onClick={() =>

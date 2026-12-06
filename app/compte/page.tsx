@@ -1251,6 +1251,92 @@ function AccountContent({
                       )}
                     </div>
 
+                    {/* Transformed Post-Activation Access Banner inside Client Chat */}
+                    {(activeChatOrder.status === 'Compte activé' ||
+                      activeChatOrder.status === 'Livré') && (() => {
+                      const orderSubs = subscriptions.filter(
+                        (s) => s.orderId === activeChatOrder.id
+                      );
+                      const firstSub = orderSubs[0];
+                      return (
+                        <div className="px-5 py-3.5 border-b border-emerald-400/35 bg-gradient-to-r from-emerald-500/20 via-emerald-500/10 to-[#0D0B24] space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="font-display font-bold text-xs sm:text-sm text-emerald-200 flex items-center gap-2">
+                              <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
+                              <span>
+                                {t('Account Activated — Your 12-Month Credentials Are Ready!')}
+                              </span>
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => setActiveTab('abonnements')}
+                              className="rounded-full bg-emerald-500/25 hover:bg-emerald-500/40 border border-emerald-400/50 px-3 py-1 text-[11px] font-bold text-emerald-100 cursor-pointer"
+                            >
+                              {t('View My Subscriptions')}
+                            </button>
+                          </div>
+                          {firstSub &&
+                            (firstSub.deliveredLogin ||
+                              firstSub.deliveredSecret) && (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                {firstSub.deliveredLogin && (
+                                  <div className="rounded-xl bg-[#070617]/85 border border-emerald-400/35 px-3 py-2 flex items-center justify-between gap-2 text-xs font-mono-tabular text-emerald-200">
+                                    <span className="truncate">
+                                      <strong className="text-[#A5A3C7]">
+                                        {t('Code / Login:')}
+                                      </strong>{' '}
+                                      {firstSub.deliveredLogin}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        void navigator.clipboard?.writeText(
+                                          firstSub.deliveredLogin ?? ''
+                                        );
+                                        showToast(
+                                          t('{label} copied', {
+                                            label: t('Code / Login:'),
+                                          })
+                                        );
+                                      }}
+                                      className="p-1 rounded bg-white/10 hover:bg-white/20 text-emerald-100 shrink-0 cursor-pointer"
+                                    >
+                                      <Copy className="w-3 h-3" />
+                                    </button>
+                                  </div>
+                                )}
+                                {firstSub.deliveredSecret && (
+                                  <div className="rounded-xl bg-[#070617]/85 border border-emerald-400/35 px-3 py-2 flex items-center justify-between gap-2 text-xs font-mono-tabular text-emerald-200">
+                                    <span className="truncate">
+                                      <strong className="text-[#A5A3C7]">
+                                        {t('Pass / PIN:')}
+                                      </strong>{' '}
+                                      {firstSub.deliveredSecret}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        void navigator.clipboard?.writeText(
+                                          firstSub.deliveredSecret ?? ''
+                                        );
+                                        showToast(
+                                          t('{label} copied', {
+                                            label: t('Pass / PIN:'),
+                                          })
+                                        );
+                                      }}
+                                      className="p-1 rounded bg-white/10 hover:bg-white/20 text-emerald-100 shrink-0 cursor-pointer"
+                                    >
+                                      <Copy className="w-3 h-3" />
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                        </div>
+                      );
+                    })()}
+
                     {/* Messages List */}
                     <div className="p-5 space-y-4 max-h-[430px] overflow-y-auto bg-[#070617]/65">
                       {(activeChatOrder.chatMessages ?? []).length === 0 ? (

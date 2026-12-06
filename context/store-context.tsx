@@ -2267,65 +2267,58 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     if (targetOrder?.customerEmail) {
       const cleanEmail = targetOrder.customerEmail.trim().toLowerCase();
-      let updatedAccountForDb: ClientAccount | null = null;
-      setClientAccounts((prev) => {
-        const existing = prev.find(
-          (acc) => acc.email.trim().toLowerCase() === cleanEmail
-        );
+      const existing = clientAccounts.find(
+        (acc) => acc.email.trim().toLowerCase() === cleanEmail
+      );
 
-        if (existing) {
-          return prev.map((acc) => {
-            if (acc.email.trim().toLowerCase() !== cleanEmail) return acc;
+      let updatedAccountForDb: ClientAccount;
 
-            if (targetOrder.renewSubscriptionId) {
-              const updatedSubs = acc.subscriptions.map((sub) => {
-                if (sub.id !== targetOrder.renewSubscriptionId) return sub;
-                const currentExpiryMs = new Date(sub.expiresAt).getTime();
-                const baseMs = Number.isFinite(currentExpiryMs)
-                  ? Math.max(nowMs, currentExpiryMs)
-                  : nowMs;
+      if (existing) {
+        if (targetOrder.renewSubscriptionId) {
+          const updatedSubs = existing.subscriptions.map((sub) => {
+            if (sub.id !== targetOrder.renewSubscriptionId) return sub;
+            const currentExpiryMs = new Date(sub.expiresAt).getTime();
+            const baseMs = Number.isFinite(currentExpiryMs)
+              ? Math.max(nowMs, currentExpiryMs)
+              : nowMs;
+            return {
+              ...sub,
+              status: 'Actif' as const,
+              lastRenewedAt: nowIso,
+              expiresAt: new Date(baseMs + oneYearMs).toISOString(),
+              deliveredLogin: customLogin ?? sub.deliveredLogin,
+              deliveredSecret: customSecret ?? sub.deliveredSecret,
+              activationGuide: customGuide ?? sub.activationGuide,
+            };
+          });
+          updatedAccountForDb = { ...existing, subscriptions: updatedSubs };
+        } else {
+          const existingForOrder = existing.subscriptions.filter(
+            (s) => s.orderId === targetOrder.id
+          );
+          if (existingForOrder.length > 0) {
+            updatedAccountForDb = {
+              ...existing,
+              subscriptions: existing.subscriptions.map((sub) => {
+                if (sub.orderId !== targetOrder.id) return sub;
+                const matchedGuide = guides.find(
+                  (g) => g.productName === sub.productName
+                );
                 return {
                   ...sub,
                   status: 'Actif' as const,
-                  lastRenewedAt: nowIso,
-                  expiresAt: new Date(baseMs + oneYearMs).toISOString(),
-                  deliveredLogin: customLogin ?? sub.deliveredLogin,
-                  deliveredSecret: customSecret ?? sub.deliveredSecret,
-                  activationGuide: customGuide ?? sub.activationGuide,
+                  activatedAt: nowIso,
+                  expiresAt: new Date(nowMs + oneYearMs).toISOString(),
+                  deliveredLogin:
+                    matchedGuide?.deliveredLogin ?? sub.deliveredLogin,
+                  deliveredSecret:
+                    matchedGuide?.deliveredSecret ?? sub.deliveredSecret,
+                  activationGuide:
+                    matchedGuide?.guideText ?? sub.activationGuide,
                 };
-              });
-              updatedAccountForDb = { ...acc, subscriptions: updatedSubs };
-              return updatedAccountForDb;
-            }
-
-            const existingForOrder = acc.subscriptions.filter(
-              (s) => s.orderId === targetOrder.id
-            );
-            if (existingForOrder.length > 0) {
-              updatedAccountForDb = {
-                ...acc,
-                subscriptions: acc.subscriptions.map((sub) => {
-                  if (sub.orderId !== targetOrder.id) return sub;
-                  const matchedGuide = guides.find(
-                    (g) => g.productName === sub.productName
-                  );
-                  return {
-                    ...sub,
-                    status: 'Actif' as const,
-                    activatedAt: nowIso,
-                    expiresAt: new Date(nowMs + oneYearMs).toISOString(),
-                    deliveredLogin:
-                      matchedGuide?.deliveredLogin ?? sub.deliveredLogin,
-                    deliveredSecret:
-                      matchedGuide?.deliveredSecret ?? sub.deliveredSecret,
-                    activationGuide:
-                      matchedGuide?.guideText ?? sub.activationGuide,
-                  };
-                }),
-              };
-              return updatedAccountForDb;
-            }
-
+              }),
+            };
+          } else {
             const createdSubs: ClientSubscription[] = orderItems.map(
               (item, idx) => {
                 const matchedGuide = guides[idx];
@@ -2349,13 +2342,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               }
             );
             updatedAccountForDb = {
-              ...acc,
-              subscriptions: [...createdSubs, ...acc.subscriptions],
+              ...existing,
+              subscriptions: [...createdSubs, ...existing.subscriptions],
             };
-            return updatedAccountForDb;
-          });
+          }
         }
 
+        setClientAccounts((prev) =>
+          prev.map((acc) =>
+            acc.email.trim().toLowerCase() === cleanEmail
+              ? updatedAccountForDb
+              : acc
+          )
+        );
+      } else {
         const newSubs: ClientSubscription[] = orderItems.map((item, idx) => {
           const matchedGuide = guides[idx];
           return {
@@ -2378,7 +2378,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         });
 
         updatedAccountForDb = {
-          email: targetOrder.customerEmail!.trim(),
+          email: targetOrder.customerEmail.trim(),
           name: targetOrder.customerName?.trim() || `Client ${brand}`,
           password: targetOrder.customerPassword || 'nexora123',
           telegram: targetOrder.customerContact || '',
@@ -2390,16 +2390,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           createdAt: nowIso,
           subscriptions: newSubs,
         };
-        return [updatedAccountForDb, ...prev];
-      });
 
-      if (updatedAccountForDb) {
-        void fetch('/api/clients', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(updatedAccountForDb),
-        }).catch(() => undefined);
+        setClientAccounts((prev) => [updatedAccountForDb, ...prev]);
       }
+
+      void fetch('/api/clients', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updatedAccountForDb),
+      }).catch(() => undefined);
     }
 
     showToast(t('Payment validated — Account activated (12 Months) and guides sent!'));

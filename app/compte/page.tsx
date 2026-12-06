@@ -207,11 +207,6 @@ function AccountContent({
     'TRC20' | 'Binance Pay' | 'BEP20' | null
   >(null);
 
-  const subscriptions = useMemo(
-    () => currentClientAccount?.subscriptions ?? [],
-    [currentClientAccount]
-  );
-
   const clientOrders = useMemo(() => {
     if (!user) return [];
     const cleanEmail = user.email.trim().toLowerCase();
@@ -219,6 +214,41 @@ function AccountContent({
       (o) => o.customerEmail?.trim().toLowerCase() === cleanEmail
     );
   }, [orders, user]);
+
+  const subscriptions = useMemo(() => {
+    const rawSubs = currentClientAccount?.subscriptions ?? [];
+    const oneYearMs = 365 * 24 * 60 * 60 * 1000;
+    return rawSubs.map((sub) => {
+      if (sub.status === 'Actif') return sub;
+      const matchedOrder = clientOrders.find((o) => o.id === sub.orderId);
+      if (!matchedOrder || matchedOrder.status !== 'Compte activé') {
+        return sub;
+      }
+
+      const guideMessages = (matchedOrder.chatMessages ?? []).filter(
+        (m) => m.sender === 'owner' && Array.isArray(m.guides) && m.guides.length > 0
+      );
+      const latestGuides = guideMessages[guideMessages.length - 1]?.guides ?? [];
+      const matchedGuide =
+        latestGuides.find((g) => g.productName === sub.productName) ??
+        latestGuides[0];
+
+      const baseStartMs = (() => {
+        const parsed = new Date(sub.activatedAt || sub.purchasedAt).getTime();
+        return Number.isFinite(parsed) ? parsed : Date.now();
+      })();
+
+      return {
+        ...sub,
+        status: 'Actif' as const,
+        activatedAt: sub.activatedAt || sub.purchasedAt || new Date(baseStartMs).toISOString(),
+        expiresAt: new Date(baseStartMs + oneYearMs).toISOString(),
+        deliveredLogin: matchedGuide?.deliveredLogin ?? sub.deliveredLogin,
+        deliveredSecret: matchedGuide?.deliveredSecret ?? sub.deliveredSecret,
+        activationGuide: matchedGuide?.guideText ?? sub.activationGuide,
+      };
+    });
+  }, [currentClientAccount, clientOrders]);
 
   const clientComplaints = useMemo(() => {
     if (!user) return [];

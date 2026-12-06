@@ -1157,12 +1157,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           setSupportMessages(savedSupportMessages);
         }
 
-        const savedComplaints = storeRepository.readJson<ClientComplaint[]>(
-          STORE_STORAGE_KEYS.complaints
-        );
-        if (savedComplaints) {
-          setComplaints(savedComplaints);
-        }
+        storeRepository.remove(STORE_STORAGE_KEYS.complaints);
 
         storeRepository.remove(STORE_STORAGE_KEYS.chatbotThreads);
 
@@ -1516,10 +1511,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     );
   }, [supportMessages, hydrated]);
 
-  useEffect(() => {
-    if (!hydrated || !hydratedWriteReadyRef.current) return;
-    storeRepository.writeJson(STORE_STORAGE_KEYS.complaints, complaints);
-  }, [complaints, hydrated]);
+  // Complaints are persisted in MongoDB with a 12-hour TTL; do not cache in localStorage.
 
   // Chat threads are persisted in MongoDB with a 2-hour TTL; do not cache in localStorage.
 

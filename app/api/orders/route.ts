@@ -87,10 +87,9 @@ export async function POST(request: NextRequest) {
     if (body.promoCodeUsed && body.promoCodeUsed.trim()) {
       const cleanCode = body.promoCodeUsed.trim().toUpperCase();
       const siteSettings = await getSiteSettingsFromDb().catch(() => null);
-      const promoRules =
-        siteSettings?.promoCodes && siteSettings.promoCodes.length > 0
-          ? siteSettings.promoCodes
-          : DEFAULT_SERVER_PROMO_CODES;
+      const promoRules = Array.isArray(siteSettings?.promoCodes)
+        ? siteSettings.promoCodes
+        : DEFAULT_SERVER_PROMO_CODES;
 
       const matchedPromo = promoRules.find(
         (r) => r.active && r.code.trim().toUpperCase() === cleanCode

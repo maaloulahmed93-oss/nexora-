@@ -1322,11 +1322,30 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     const syncCommerceData = async () => {
       try {
-        const [ordersRes, clientsRes, complaintsRes] = await Promise.all([
-          fetch(`/api/orders?${querySuffix}`, { cache: 'no-store' }),
-          fetch(`/api/clients?${querySuffix}`, { cache: 'no-store' }),
-          fetch(`/api/complaints?${querySuffix}`, { cache: 'no-store' }),
-        ]);
+        const [ordersRes, clientsRes, complaintsRes, settingsRes] =
+          await Promise.all([
+            fetch(`/api/orders?${querySuffix}`, { cache: 'no-store' }),
+            fetch(`/api/clients?${querySuffix}`, { cache: 'no-store' }),
+            fetch(`/api/complaints?${querySuffix}`, { cache: 'no-store' }),
+            fetch('/api/settings', { cache: 'no-store' }),
+          ]);
+
+        if (settingsRes.ok) {
+          const settingsData = (await settingsRes.json()) as {
+            ok?: boolean;
+            settings?: Partial<PaymentConfig> | null;
+          };
+          if (active && settingsData.ok && settingsData.settings) {
+            const nextCfg = normalizePaymentConfigPayload(
+              settingsData.settings
+            );
+            setPaymentConfig(nextCfg);
+            storeRepository.writeJson(
+              STORE_STORAGE_KEYS.paymentConfig,
+              nextCfg
+            );
+          }
+        }
 
         if (ordersRes.ok) {
           const data = (await ordersRes.json()) as {
@@ -1635,6 +1654,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setPromoCode('');
     setDiscountRate(0);
   };
+
+  useEffect(() => {
+    if (!promoCode) return;
+    const rules = paymentConfig.promoCodes ?? DEFAULT_PROMO_CODES;
+    const stillActive = rules.some(
+      (r) => r.active && r.code.trim().toUpperCase() === promoCode.trim().toUpperCase()
+    );
+    if (!stillActive) {
+      setPromoCode('');
+      setDiscountRate(0);
+    }
+  }, [paymentConfig.promoCodes, promoCode]);
 
   const applyPromoCode = (code: string) => {
     const clean = code.trim().toUpperCase();

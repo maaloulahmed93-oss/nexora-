@@ -133,6 +133,7 @@ export default function AdminPage() {
     replyToChatbotThread,
     markChatbotThreadStatus,
     deleteChatbotThread,
+    resetTestDataAsync,
     showToast,
   } = useStore();
 
@@ -3006,6 +3007,11 @@ export default function AdminPage() {
                 />
 
                 <AdminSeoGeoCard onNotify={showToast} />
+
+                <AdminResetTestDataCard
+                  onReset={resetTestDataAsync}
+                  onNotify={showToast}
+                />
               </div>
             )}
           </section>
@@ -3622,6 +3628,151 @@ function PromoCodesEditor({
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+function AdminResetTestDataCard({
+  onReset,
+  onNotify,
+}: {
+  onReset: () => Promise<{
+    ok: boolean;
+    error?: string;
+    cleared?: Record<string, number>;
+  }>;
+  onNotify: (msg: string) => void;
+}) {
+  const [confirmInput, setConfirmInput] = useState('');
+  const [isResetting, setIsResetting] = useState(false);
+  const [lastResult, setLastResult] = useState<Record<string, number> | null>(
+    null
+  );
+
+  const canReset = confirmInput.trim().toUpperCase() === 'RESET' && !isResetting;
+
+  const handleReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canReset) {
+      onNotify('Tapez RESET pour confirmer la réinitialisation.');
+      return;
+    }
+
+    setIsResetting(true);
+    const result = await onReset();
+    setIsResetting(false);
+
+    if (!result.ok) {
+      onNotify(result.error || 'Échec de la réinitialisation.');
+      return;
+    }
+
+    setConfirmInput('');
+    setLastResult(result.cleared ?? {});
+    onNotify(
+      'Base de données et caches réinitialisés avec succès. Site prêt pour la production.'
+    );
+  };
+
+  return (
+    <div className="rounded-3xl bg-[#0D0B24] border border-rose-500/30 p-5 sm:p-6 space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="inline-flex items-center gap-2 rounded-full bg-rose-500/15 border border-rose-400/30 px-3 py-1 text-[11px] font-semibold text-rose-300">
+            <ShieldAlert className="w-3.5 h-3.5" />
+            <span>Zone de Réinitialisation (Reset Production)</span>
+          </div>
+          <h2 className="mt-2 font-display font-bold text-lg text-white">
+            Effacer toutes les données de test (MongoDB &amp; Caches)
+          </h2>
+          <p className="text-xs text-[#A5A3C7] mt-1 max-w-2xl">
+            Utilisez cette option après vos tests clients pour remettre la
+            plateforme à zéro avant ou après le lancement officiel. Cette action
+            est irréversible.
+          </p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+        <div className="rounded-2xl bg-[#070617] border border-rose-500/20 p-4 space-y-2">
+          <div className="flex items-center gap-2 font-semibold text-rose-300">
+            <Trash2 className="w-4 h-4" />
+            <span>Données supprimées définitivement :</span>
+          </div>
+          <ul className="space-y-1 text-[#C5C3E6] list-disc list-inside">
+            <li>Preuves, Chat &amp; Comptes / Commandes &amp; Preuves</li>
+            <li>Comptes clients inscrits &amp; Comptes Activés</li>
+            <li>Réclamations clients &amp; messages support</li>
+            <li>Historiques Live Chat visiteurs</li>
+            <li>Audience &amp; Trafic en Direct (visiteurs à 0)</li>
+          </ul>
+        </div>
+
+        <div className="rounded-2xl bg-[#070617] border border-emerald-500/20 p-4 space-y-2">
+          <div className="flex items-center gap-2 font-semibold text-emerald-300">
+            <CheckCircle2 className="w-4 h-4" />
+            <span>Paramètres conservés intacts :</span>
+          </div>
+          <ul className="space-y-1 text-[#C5C3E6] list-disc list-inside">
+            <li>Abonnements publiés (catalogue &amp; guides)</li>
+            <li>Nom, Logo, Image d&apos;accueil &amp; Visuels</li>
+            <li>Configuration Binance Pay, BEP20 &amp; QR Codes</li>
+            <li>Codes Promo dynamiques &amp; Lien Telegram</li>
+            <li>Paramètres SEO / GEO &amp; FAQs Chatbot</li>
+          </ul>
+        </div>
+      </div>
+
+      {lastResult && (
+        <div className="rounded-2xl bg-emerald-500/10 border border-emerald-400/30 p-3.5 text-xs text-emerald-200 flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span className="font-semibold inline-flex items-center gap-1.5">
+            <CheckCircle2 className="w-4 h-4 text-emerald-300" />
+            Réinitialisation effectuée :
+          </span>
+          <span className="font-mono-tabular">
+            Commandes: {lastResult.orders ?? 0} · Comptes:{' '}
+            {lastResult.clientAccounts ?? 0} · Réclamations:{' '}
+            {lastResult.complaints ?? 0} · Chats:{' '}
+            {lastResult.chatbotThreads ?? 0} · Support:{' '}
+            {lastResult.supportMessages ?? 0} · Visites:{' '}
+            {(lastResult.analyticsDays ?? 0) + (lastResult.analyticsRecent ?? 0)}
+          </span>
+        </div>
+      )}
+
+      <form
+        onSubmit={handleReset}
+        className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1"
+      >
+        <input
+          type="text"
+          value={confirmInput}
+          onChange={(e) => setConfirmInput(e.target.value)}
+          placeholder="Tapez RESET pour confirmer"
+          aria-label="Confirmation RESET"
+          className="flex-1 rounded-xl bg-[#070617] border border-rose-500/30 px-3.5 py-2.5 text-xs sm:text-sm font-mono-tabular uppercase text-white placeholder:text-[#A5A3C7]/55 focus:outline-none focus:border-rose-400"
+        />
+        <button
+          type="submit"
+          disabled={!canReset}
+          className={`rounded-xl px-5 py-2.5 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition shrink-0 ${
+            canReset
+              ? 'bg-rose-600 hover:bg-rose-500 text-white cursor-pointer shadow-lg shadow-rose-950/40'
+              : 'bg-rose-950/40 border border-rose-500/20 text-rose-300/45 cursor-not-allowed'
+          }`}
+        >
+          {isResetting ? (
+            <RefreshCw className="w-4 h-4 animate-spin" />
+          ) : (
+            <RotateCcw className="w-4 h-4" />
+          )}
+          <span>
+            {isResetting
+              ? 'Réinitialisation...'
+              : 'Reset — Effacer les données de test'}
+          </span>
+        </button>
+      </form>
     </div>
   );
 }

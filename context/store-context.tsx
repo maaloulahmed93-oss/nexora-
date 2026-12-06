@@ -222,6 +222,11 @@ interface StoreContextValue {
   replyToChatbotThread: (threadId: string, text: string) => void;
   markChatbotThreadStatus: (threadId: string, status: ChatbotThreadStatus) => void;
   deleteChatbotThread: (threadId: string) => void;
+  resetTestDataAsync: () => Promise<{
+    ok: boolean;
+    error?: string;
+    cleared?: Record<string, number>;
+  }>;
 }
 
 const StoreContext = createContext<StoreContextValue | undefined>(undefined);
@@ -2953,6 +2958,56 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }).catch(() => undefined);
   };
 
+  const resetTestDataAsync = async (): Promise<{
+    ok: boolean;
+    error?: string;
+    cleared?: Record<string, number>;
+  }> => {
+    try {
+      const res = await fetch('/api/admin/reset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: 'RESET' }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        cleared?: Record<string, number>;
+      } | null;
+
+      if (!res.ok || !data?.ok) {
+        return {
+          ok: false,
+          error: data?.error || 'Impossible de réinitialiser les données.',
+        };
+      }
+
+      setOrders([]);
+      setClientAccounts([]);
+      setUser(null);
+      setComplaints([]);
+      setChatbotThreads([]);
+      setSupportMessages([]);
+      setCart([]);
+
+      storeRepository.remove(STORE_STORAGE_KEYS.clientAccounts);
+      storeRepository.remove(STORE_STORAGE_KEYS.user);
+      storeRepository.remove(STORE_STORAGE_KEYS.orders);
+      storeRepository.remove(STORE_STORAGE_KEYS.complaints);
+      storeRepository.remove(STORE_STORAGE_KEYS.chatbotThreads);
+      storeRepository.remove(STORE_STORAGE_KEYS.supportMessages);
+      storeRepository.remove(STORE_STORAGE_KEYS.chatbotSessionId);
+      storeRepository.remove(STORE_STORAGE_KEYS.cart);
+
+      return { ok: true, cleared: data.cleared ?? {} };
+    } catch {
+      return {
+        ok: false,
+        error: 'Erreur réseau lors de la réinitialisation.',
+      };
+    }
+  };
+
   const currentVisitorThread = useMemo(
     () => chatbotThreads.find((th) => th.id === visitorThreadId) ?? null,
     [chatbotThreads, visitorThreadId]
@@ -3056,6 +3111,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         replyToChatbotThread,
         markChatbotThreadStatus,
         deleteChatbotThread,
+        resetTestDataAsync,
       }}
     >
       {children}

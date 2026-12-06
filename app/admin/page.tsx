@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import type { ChatbotFaqItem } from '@/lib/chatbot-matcher';
 import {
   AlertTriangle,
   BarChart3,
@@ -2698,7 +2699,7 @@ export default function AdminPage() {
                   onError={showToast}
                 />
 
-                <AdminSeoGeoCard />
+                <AdminSeoGeoCard onNotify={showToast} />
               </div>
             )}
           </section>
@@ -3881,6 +3882,444 @@ function AdminChatbotWorkspace({
           </div>
         )}
       </div>
+
+      {/* Smart Auto-Reply Knowledge Base (100+ Q&As in MongoDB) */}
+      <ChatbotFaqManagerCard onNotify={onError} />
+    </div>
+  );
+}
+
+const CHATBOT_FAQ_CATEGORIES = [
+  'Paiement & Binance',
+  'Prix & Offres',
+  'Livraison & Activation',
+  'Appareils & Installation',
+  'Support & Garantie',
+  'Accueil & Général',
+] as const;
+
+function ChatbotFaqManagerCard({
+  onNotify,
+}: {
+  onNotify: (msg: string) => void;
+}) {
+  const [faqs, setFaqs] = useState<ChatbotFaqItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+
+  const [newQuestion, setNewQuestion] = useState('');
+  const [newKeywords, setNewKeywords] = useState('');
+  const [newCategory, setNewCategory] = useState<string>(
+    CHATBOT_FAQ_CATEGORIES[0]
+  );
+  const [newAnswer, setNewAnswer] = useState('');
+  const [savingNew, setSavingNew] = useState(false);
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editQuestion, setEditQuestion] = useState('');
+  const [editVariantsText, setEditVariantsText] = useState('');
+  const [editKeywords, setEditKeywords] = useState('');
+  const [editCategory, setEditCategory] = useState<string>(
+    CHATBOT_FAQ_CATEGORIES[0]
+  );
+  const [editAnswer, setEditAnswer] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/chat/faqs', { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data: { ok?: boolean; faqs?: ChatbotFaqItem[] }) => {
+        if (active && data.ok && Array.isArray(data.faqs)) {
+          setFaqs(data.faqs);
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const filteredFaqs = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return faqs.filter((item) => {
+      if (selectedCategory !== 'all' && item.category !== selectedCategory) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        item.question.toLowerCase().includes(q) ||
+        item.answer.toLowerCase().includes(q) ||
+        item.keywords.some((k) => k.toLowerCase().includes(q)) ||
+        (item.questionVariants ?? []).some((v) => v.toLowerCase().includes(q))
+      );
+    });
+  }, [faqs, searchQuery, selectedCategory]);
+
+  const activeCount = useMemo(
+    () => faqs.filter((f) => f.active).length,
+    [faqs]
+  );
+
+  const totalVariantsCount = useMemo(
+    () =>
+      faqs.reduce(
+        (sum, f) => sum + (f.questionVariants?.length ?? 0),
+        0
+      ),
+    [faqs]
+  );
+
+  const handleAddFaq = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newQuestion.trim() || !newAnswer.trim()) {
+      onNotify('Veuillez saisir la question et la réponse automatique.');
+      return;
+    }
+    setSavingNew(true);
+    try {
+      const parsedKeywords = newKeywords
+        .split(',')
+        .map((k) => k.trim())
+        .filter(Boolean);
+
+      const res = await fetch('/api/chat/faqs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          category: newCategory,
+          question: newQuestion.trim(),
+          keywords:
+            parsedKeywords.length > 0 ? parsedKeywords : [newQuestion.trim()],
+          answer: newAnswer.trim(),
+          active: true,
+        }),
+      });
+      const data = (await res.json()) as { ok?: boolean; faq?: ChatbotFaqItem };
+      if (res.ok && data.ok && data.faq) {
+        setFaqs((prev) => [data.faq!, ...prev]);
+        setNewQuestion('');
+        setNewKeywords('');
+        setNewAnswer('');
+        onNotify('Question / Réponse automatique ajoutée');
+      } else {
+        onNotify('Erreur lors de l’ajout');
+      }
+    } catch {
+      onNotify('Erreur réseau MongoDB');
+    } finally {
+      setSavingNew(false);
+    }
+  };
+
+  const handleToggleActive = async (faq: ChatbotFaqItem) => {
+    const nextActive = !faq.active;
+    setFaqs((prev) =>
+      prev.map((f) => (f.id === faq.id ? { ...f, active: nextActive } : f))
+    );
+    await fetch(`/api/chat/faqs/${encodeURIComponent(faq.id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ active: nextActive }),
+    }).catch(() => undefined);
+    onNotify(nextActive ? 'Réponse auto activée' : 'Réponse auto désactivée');
+  };
+
+  const startEdit = (faq: ChatbotFaqItem) => {
+    setEditingId(faq.id);
+    setEditQuestion(faq.question);
+    setEditVariantsText((faq.questionVariants ?? []).join('\n'));
+    setEditKeywords(faq.keywords.join(', '));
+    setEditCategory(faq.category);
+    setEditAnswer(faq.answer);
+  };
+
+  const handleSaveEdit = async (faqId: string) => {
+    if (!editQuestion.trim() || !editAnswer.trim()) {
+      onNotify('Question et réponse obligatoires.');
+      return;
+    }
+    const parsedKeywords = editKeywords
+      .split(',')
+      .map((k) => k.trim())
+      .filter(Boolean);
+    const parsedVariants = editVariantsText
+      .split('\n')
+      .map((v) => v.trim())
+      .filter(Boolean);
+
+    const updates: Partial<ChatbotFaqItem> = {
+      question: editQuestion.trim(),
+      questionVariants: parsedVariants,
+      keywords:
+        parsedKeywords.length > 0 ? parsedKeywords : [editQuestion.trim()],
+      category: editCategory,
+      answer: editAnswer.trim(),
+    };
+
+    setFaqs((prev) =>
+      prev.map((f) => (f.id === faqId ? { ...f, ...updates } : f))
+    );
+    setEditingId(null);
+
+    await fetch(`/api/chat/faqs/${encodeURIComponent(faqId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updates),
+    }).catch(() => undefined);
+    onNotify('Réponse automatique mise à jour dans MongoDB');
+  };
+
+  const handleDeleteFaq = async (faqId: string) => {
+    setFaqs((prev) => prev.filter((f) => f.id !== faqId));
+    await fetch(`/api/chat/faqs/${encodeURIComponent(faqId)}`, {
+      method: 'DELETE',
+    }).catch(() => undefined);
+    onNotify('Question / Réponse supprimée de MongoDB');
+  };
+
+  return (
+    <div className="rounded-3xl bg-[#0D0B24] border border-white/10 p-5 sm:p-6 space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#C4B5FD]">
+            <Sparkles className="w-4 h-4" />
+            <span>Réponses Automatiques Intelligentes (Détection par Mots-Clés)</span>
+          </div>
+          <h2 className="mt-1 font-display font-bold text-lg sm:text-xl text-white">
+            Base de Connaissances Chatbot ({activeCount} / {faqs.length} réponses · {totalVariantsCount} variantes de questions)
+          </h2>
+          <p className="text-xs text-[#A5A3C7] mt-0.5">
+            Lorsqu&apos;un visiteur pose une question (même formulée différemment, en FR, EN, AR ou Tunisien), le système détecte les mots-clés et répond automatiquement instantanément.
+          </p>
+        </div>
+      </div>
+
+      {/* Add new FAQ form */}
+      <form
+        onSubmit={handleAddFaq}
+        className="rounded-2xl bg-[#070617] border border-[#8B5CF6]/30 p-4 space-y-3"
+      >
+        <p className="text-xs font-bold text-white flex items-center gap-1.5">
+          <Plus className="w-3.5 h-3.5 text-[#8B5CF6]" />
+          <span>Ajouter une nouvelle Question / Réponse automatique</span>
+        </p>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <input
+            type="text"
+            value={newQuestion}
+            onChange={(e) => setNewQuestion(e.target.value)}
+            placeholder="Question (ex: Comment payer par Binance ?)"
+            className="md:col-span-2 rounded-xl bg-[#0D0B24] border border-white/15 px-3.5 py-2 text-xs text-white placeholder-[#7674A0] focus:outline-none focus:border-[#8B5CF6]"
+          />
+          <select
+            value={newCategory}
+            onChange={(e) => setNewCategory(e.target.value)}
+            className="rounded-xl bg-[#0D0B24] border border-white/15 px-3.5 py-2 text-xs text-white focus:outline-none focus:border-[#8B5CF6]"
+          >
+            {CHATBOT_FAQ_CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
+          </select>
+        </div>
+        <input
+          type="text"
+          value={newKeywords}
+          onChange={(e) => setNewKeywords(e.target.value)}
+          placeholder="Mots-clés séparés par virgule (ex: payer, binance, how to pay, kifech nkhalles, دفع)"
+          className="w-full rounded-xl bg-[#0D0B24] border border-white/15 px-3.5 py-2 text-xs text-white placeholder-[#7674A0] focus:outline-none focus:border-[#8B5CF6]"
+        />
+        <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-end">
+          <textarea
+            rows={2}
+            value={newAnswer}
+            onChange={(e) => setNewAnswer(e.target.value)}
+            placeholder="Réponse automatique envoyée au client (astuce : {brand} et {telegram} sont remplacés automatiquement)"
+            className="flex-1 rounded-xl bg-[#0D0B24] border border-white/15 px-3.5 py-2 text-xs text-white placeholder-[#7674A0] focus:outline-none focus:border-[#8B5CF6]"
+          />
+          <button
+            type="submit"
+            disabled={savingNew}
+            className="nexora-btn-primary rounded-xl px-4 py-2.5 text-xs font-semibold text-white inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>{savingNew ? 'Ajout...' : 'Ajouter Q&R'}</span>
+          </button>
+        </div>
+      </form>
+
+      {/* Search & Category filters */}
+      <div className="flex flex-col sm:flex-row gap-2.5">
+        <div className="relative flex-1">
+          <Search className="w-3.5 h-3.5 text-[#7674A0] absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Rechercher par question, mot-clé ou réponse..."
+            className="w-full rounded-xl bg-[#070617] border border-white/15 pl-9 pr-3.5 py-2 text-xs text-white placeholder-[#7674A0] focus:outline-none focus:border-[#8B5CF6]"
+          />
+        </div>
+        <select
+          value={selectedCategory}
+          onChange={(e) => setSelectedCategory(e.target.value)}
+          className="rounded-xl bg-[#070617] border border-white/15 px-3.5 py-2 text-xs text-white focus:outline-none focus:border-[#8B5CF6]"
+        >
+          <option value="all">Toutes les catégories ({faqs.length})</option>
+          {CHATBOT_FAQ_CATEGORIES.map((cat) => (
+            <option key={cat} value={cat}>
+              {cat}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* FAQ list */}
+      {loading ? (
+        <p className="text-xs text-[#A5A3C7] py-4">
+          Chargement de la base de connaissances depuis MongoDB...
+        </p>
+      ) : filteredFaqs.length === 0 ? (
+        <p className="text-xs text-[#A5A3C7] py-4">
+          Aucune question trouvée pour cette recherche.
+        </p>
+      ) : (
+        <div className="space-y-2.5 max-h-[540px] overflow-y-auto pr-1">
+          {filteredFaqs.map((faq) => {
+            const isEditing = editingId === faq.id;
+            return (
+              <div
+                key={faq.id}
+                className={`rounded-2xl p-3.5 border space-y-2 ${
+                  faq.active
+                    ? 'bg-[#070617] border-white/12'
+                    : 'bg-[#070617]/50 border-white/5 opacity-65'
+                }`}
+              >
+                {isEditing ? (
+                  <div className="space-y-2.5">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                      <input
+                        type="text"
+                        value={editQuestion}
+                        onChange={(e) => setEditQuestion(e.target.value)}
+                        className="md:col-span-2 rounded-xl bg-[#0D0B24] border border-white/15 px-3 py-1.5 text-xs text-white"
+                      />
+                      <select
+                        value={editCategory}
+                        onChange={(e) => setEditCategory(e.target.value)}
+                        className="rounded-xl bg-[#0D0B24] border border-white/15 px-3 py-1.5 text-xs text-white"
+                      >
+                        {CHATBOT_FAQ_CATEGORIES.map((cat) => (
+                          <option key={cat} value={cat}>
+                            {cat}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <input
+                      type="text"
+                      value={editKeywords}
+                      onChange={(e) => setEditKeywords(e.target.value)}
+                      placeholder="Mots-clés séparés par virgule"
+                      className="w-full rounded-xl bg-[#0D0B24] border border-white/15 px-3 py-1.5 text-xs text-[#C4B5FD]"
+                    />
+                    <textarea
+                      rows={3}
+                      value={editVariantsText}
+                      onChange={(e) => setEditVariantsText(e.target.value)}
+                      placeholder="10 façons de poser la question (1 par ligne)"
+                      className="w-full rounded-xl bg-[#0D0B24] border border-white/15 px-3 py-1.5 text-xs text-[#A5A3C7]"
+                    />
+                    <textarea
+                      rows={2}
+                      value={editAnswer}
+                      onChange={(e) => setEditAnswer(e.target.value)}
+                      className="w-full rounded-xl bg-[#0D0B24] border border-white/15 px-3 py-1.5 text-xs text-white"
+                    />
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleSaveEdit(faq.id)}
+                        className="nexora-btn-primary rounded-xl px-3 py-1.5 text-xs font-semibold text-white inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Save className="w-3.5 h-3.5" />
+                        <span>Enregistrer</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingId(null)}
+                        className="rounded-xl bg-white/5 hover:bg-white/10 border border-white/12 px-3 py-1.5 text-xs text-[#C7C5E2] cursor-pointer"
+                      >
+                        Annuler
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#8B5CF6]/20 border border-[#8B5CF6]/40 text-[#C4B5FD]">
+                            {faq.category}
+                          </span>
+                          <p className="font-display font-bold text-xs sm:text-sm text-white">
+                            {faq.question}
+                          </p>
+                        </div>
+                        <p className="text-xs text-[#D6D4EE] leading-relaxed">
+                          {faq.answer}
+                        </p>
+                        <p className="text-[11px] text-[#7674A0]">
+                          {(faq.questionVariants?.length ?? 0) > 0
+                            ? `${faq.questionVariants!.length} variantes · `
+                            : ''}
+                          Mots-clés : {faq.keywords.join(', ')}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleActive(faq)}
+                          className={`rounded-xl px-2.5 py-1 text-[11px] font-bold border cursor-pointer ${
+                            faq.active
+                              ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
+                              : 'bg-white/5 border-white/10 text-[#9B99BC]'
+                          }`}
+                        >
+                          {faq.active ? 'ON' : 'OFF'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => startEdit(faq)}
+                          title="Modifier"
+                          className="p-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-[#C7C5E2] cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteFaq(faq.id)}
+                          title="Supprimer"
+                          className="p-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/35 text-rose-200 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -4821,7 +5260,80 @@ function AdminVisitorAnalyticsCard() {
   );
 }
 
-function AdminSeoGeoCard() {
+function AdminSeoGeoCard({ onNotify }: { onNotify: (msg: string) => void }) {
+  const [defaultTitle, setDefaultTitle] = useState('');
+  const [defaultDescription, setDefaultDescription] = useState('');
+  const [keywordsText, setKeywordsText] = useState('');
+  const [geoSummary, setGeoSummary] = useState('');
+  const [googleSiteVerification, setGoogleSiteVerification] = useState('');
+  const [bingSiteVerification, setBingSiteVerification] = useState('');
+  const [loadingSeo, setLoadingSeo] = useState(true);
+  const [savingSeo, setSavingSeo] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/seo', { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data: {
+        ok?: boolean;
+        config?: {
+          defaultTitle?: string;
+          defaultDescription?: string;
+          keywords?: string[];
+          geoSummary?: string;
+          googleSiteVerification?: string;
+          bingSiteVerification?: string;
+        };
+      }) => {
+        if (active && data.ok && data.config) {
+          setDefaultTitle(data.config.defaultTitle ?? '');
+          setDefaultDescription(data.config.defaultDescription ?? '');
+          setKeywordsText((data.config.keywords ?? []).join(', '));
+          setGeoSummary(data.config.geoSummary ?? '');
+          setGoogleSiteVerification(data.config.googleSiteVerification ?? '');
+          setBingSiteVerification(data.config.bingSiteVerification ?? '');
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setLoadingSeo(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSaveSeoConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingSeo(true);
+    try {
+      const keywords = keywordsText
+        .split(',')
+        .map((k) => k.trim())
+        .filter(Boolean);
+      const res = await fetch('/api/seo', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          defaultTitle,
+          defaultDescription,
+          keywords,
+          geoSummary,
+          googleSiteVerification,
+          bingSiteVerification,
+        }),
+      });
+      if (res.ok) {
+        onNotify('Configuration SEO / GEO / AEO enregistrée dans MongoDB');
+      } else {
+        onNotify('Erreur lors de la sauvegarde SEO');
+      }
+    } catch {
+      onNotify('Erreur réseau MongoDB');
+    } finally {
+      setSavingSeo(false);
+    }
+  };
   const endpoints = [
     {
       label: 'robots.txt (Google, Bing, Social & Bots IA)',
@@ -4912,6 +5424,112 @@ function AdminSeoGeoCard() {
             </p>
           </a>
         ))}
+      </div>
+
+      <div className="rounded-2xl bg-[#070617]/85 border border-[#06B6DA]/30 p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-display font-bold text-sm text-white">
+              Paramètres SEO, GEO &amp; AEO enregistrés dans MongoDB
+            </h3>
+            <p className="text-[11px] text-[#A5A3C7]">
+              Ces métadonnées alimentent automatiquement Google, Bing, ChatGPT Search, Gemini, Perplexity, /llms.txt et /catalog.json.
+            </p>
+          </div>
+        </div>
+
+        {loadingSeo ? (
+          <p className="text-xs text-[#A5A3C7]">Chargement depuis MongoDB...</p>
+        ) : (
+          <form onSubmit={handleSaveSeoConfig} className="space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-[#C7C5E2]">
+                  Titre Meta Principal (SEO Title)
+                </label>
+                <input
+                  type="text"
+                  value={defaultTitle}
+                  onChange={(e) => setDefaultTitle(e.target.value)}
+                  className="w-full rounded-xl bg-[#0D0B24] border border-white/15 px-3 py-2 text-xs text-white focus:outline-none focus:border-[#06B6DA]"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-[#C7C5E2]">
+                  Description Meta (SEO / Social)
+                </label>
+                <input
+                  type="text"
+                  value={defaultDescription}
+                  onChange={(e) => setDefaultDescription(e.target.value)}
+                  className="w-full rounded-xl bg-[#0D0B24] border border-white/15 px-3 py-2 text-xs text-white focus:outline-none focus:border-[#06B6DA]"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-[11px] font-semibold text-[#C7C5E2]">
+                Mots-clés SEO / GEO / AEO (séparés par virgule)
+              </label>
+              <textarea
+                rows={3}
+                value={keywordsText}
+                onChange={(e) => setKeywordsText(e.target.value)}
+                className="w-full rounded-xl bg-[#0D0B24] border border-white/15 px-3 py-2 text-xs text-[#C4B5FD] focus:outline-none focus:border-[#06B6DA]"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-[11px] font-semibold text-[#C7C5E2]">
+                Résumé GEO pour Moteurs IA (/llms.txt &amp; /catalog.json)
+              </label>
+              <textarea
+                rows={2}
+                value={geoSummary}
+                onChange={(e) => setGeoSummary(e.target.value)}
+                className="w-full rounded-xl bg-[#0D0B24] border border-white/15 px-3 py-2 text-xs text-white focus:outline-none focus:border-[#06B6DA]"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-[#C7C5E2]">
+                  Google Search Console Verification (optionnel)
+                </label>
+                <input
+                  type="text"
+                  value={googleSiteVerification}
+                  onChange={(e) => setGoogleSiteVerification(e.target.value)}
+                  placeholder="Ex: abc123xyz..."
+                  className="w-full rounded-xl bg-[#0D0B24] border border-white/15 px-3 py-2 text-xs text-white placeholder-[#7674A0] focus:outline-none focus:border-[#06B6DA]"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-[#C7C5E2]">
+                  Bing Webmaster Verification (optionnel)
+                </label>
+                <input
+                  type="text"
+                  value={bingSiteVerification}
+                  onChange={(e) => setBingSiteVerification(e.target.value)}
+                  placeholder="Ex: 1234567890ABCDEF..."
+                  className="w-full rounded-xl bg-[#0D0B24] border border-white/15 px-3 py-2 text-xs text-white placeholder-[#7674A0] focus:outline-none focus:border-[#06B6DA]"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={savingSeo}
+                className="nexora-btn-primary rounded-xl px-4 py-2 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>{savingSeo ? 'Enregistrement...' : 'Enregistrer SEO / GEO / AEO'}</span>
+              </button>
+            </div>
+          </form>
+        )}
       </div>
 
       <div className="rounded-2xl bg-[#070617]/85 border border-[#8B5CF6]/30 p-4 space-y-2 text-xs text-[#D1CFE8]">

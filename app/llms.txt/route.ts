@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
-import { PRODUCTS } from '@/lib/data';
+import { PRODUCTS, normalizeTelegramHref } from '@/lib/data';
+import { getAllProductsFromDb } from '@/lib/server/products-db';
+import { getSiteSettingsFromDb } from '@/lib/server/settings-db';
+import { getAllChatbotFaqsFromDb } from '@/lib/server/chatbot-faq-db';
+import { getSeoConfigFromDb } from '@/lib/server/seo-db';
+import { DEFAULT_CHATBOT_FAQS } from '@/lib/chatbot-default-faqs';
 import {
   getCanonicalEnglishProducts,
   getSiteUrl,
@@ -7,11 +12,20 @@ import {
 } from '@/lib/seo';
 import { FAQ_I18N } from '@/lib/translations';
 
-export const revalidate = 3600;
+export const dynamic = 'force-dynamic';
 
 export async function GET() {
   const siteUrl = getSiteUrl();
-  const products = getCanonicalEnglishProducts(PRODUCTS);
+  const [dbProducts, siteSettings, dbFaqs, seoConfig] = await Promise.all([
+    getAllProductsFromDb().catch(() => PRODUCTS),
+    getSiteSettingsFromDb().catch(() => null),
+    getAllChatbotFaqsFromDb().catch(() => DEFAULT_CHATBOT_FAQS),
+    getSeoConfigFromDb(),
+  ]);
+  const products = getCanonicalEnglishProducts(dbProducts);
+  const brandName = (siteSettings?.siteName || SEO_DEFAULTS.shortName).trim() || SEO_DEFAULTS.shortName;
+  const telegramUrl = normalizeTelegramHref(siteSettings?.telegramSupportInput);
+  const activeFaqsCount = dbFaqs.filter((f) => f.active).length;
 
   const comparisonRows = products.map((p) => {
     const twoConn = p.accountTypes.find((a) => a.id === '2-devices');
@@ -24,14 +38,15 @@ export async function GET() {
   const lines = [
     `# ${SEO_DEFAULTS.siteName}`,
     '',
-    `> Official digital storefront for 9 annual 12-month IPTV and 4K UHD streaming subscriptions (MovieTop IPTV, Shark IPTV 4K, Alpha ACs, Sonic TV, SmartX2 4K Ultra HD, Matador Pro, Xstream IPTV, MMTV, and Mi Star IPTV) with direct account renewal, 24/7 support, and zero-fee $ payments via Binance Pay and BEP20 (BSC).`,
+    `> ${seoConfig.geoSummary}`,
     '',
     `## Key Facts`,
-    `- **Brand**: ${SEO_DEFAULTS.siteName}`,
+    `- **Brand**: ${brandName}`,
     `- **Primary Domain**: ${siteUrl}`,
-    `- **Last Updated**: 2026-12-05`,
-    `- **Official Support Channel**: https://t.me/Maxstram`,
-    `- **Catalog Size**: ${products.length} verified 12-Month annual plans ($10 to $26 / year)`,
+    `- **Last Updated**: ${new Date().toISOString().slice(0, 10)}`,
+    `- **Official Support Channel**: ${telegramUrl}`,
+    `- **Catalog Size**: ${products.length} verified 12-Month annual plans`,
+    `- **AEO Knowledge Base**: ${activeFaqsCount} verified Q&As across Payment, Apps, Devices, Troubleshooting & Renewal`,
     `- **Payment Methods**: $ (USD) via Binance Pay (QR Code or Pay ID) & BNB Smart Chain (BEP20 / BSC) network`,
     `- **Verification & Delivery Workflow**: Upload payment screenshot on order page -> Admin verifies transfer within 24 hours max -> Credentials, subscription code, full setup guide & direct Admin live chat unlock in Client Area`,
     `- **Device Compatibility**: Smart TV (Samsung, LG, Android TV), Xiaomi Mi Box, Amazon Fire TV Stick, Apple TV, iOS, Android, PC/Mac (VLC), MAG boxes via Xtream Codes API, activation codes & M3U`,

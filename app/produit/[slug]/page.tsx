@@ -2,7 +2,10 @@ import React from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { PRODUCTS } from '@/lib/data';
+import { getProductBySlugFromDb } from '@/lib/server/products-db';
 import { ProductDetailClient } from '@/components/product-detail-client';
+
+export const dynamic = 'force-dynamic';
 import {
   buildBreadcrumbJsonLd,
   buildProductFaqJsonLd,
@@ -25,7 +28,9 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const rawProduct = PRODUCTS.find((p) => p.slug === slug);
+  const rawProduct =
+    (await getProductBySlugFromDb(slug).catch(() => null)) ??
+    PRODUCTS.find((p) => p.slug === slug);
 
   if (!rawProduct) {
     return {
@@ -82,7 +87,9 @@ export default async function ProductDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const product = PRODUCTS.find((p) => p.slug === slug);
+  const product =
+    (await getProductBySlugFromDb(slug).catch(() => null)) ??
+    PRODUCTS.find((p) => p.slug === slug);
   if (!product) {
     notFound();
   }

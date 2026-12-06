@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import {
@@ -88,9 +88,21 @@ export default function OrderVerificationPage() {
     getOrderById,
     getProductById,
     submitOrderProof,
+    syncOrderFromServer,
     paymentConfig,
     showToast,
   } = useStore();
+
+  useEffect(() => {
+    if (!orderId) return;
+    void syncOrderFromServer(orderId);
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void syncOrderFromServer(orderId);
+      }
+    }, 5000);
+    return () => window.clearInterval(intervalId);
+  }, [orderId, syncOrderFromServer]);
 
   const brandName = (paymentConfig.siteName || 'Maxxstram').trim() || 'Maxxstram';
   const binancePayId = paymentConfig.binancePayId || '492647840';

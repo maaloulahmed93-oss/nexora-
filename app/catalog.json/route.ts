@@ -1,5 +1,11 @@
 import { NextResponse } from 'next/server';
-import { PRODUCTS } from '@/lib/data';
+import { PRODUCTS, normalizeTelegramHref } from '@/lib/data';
+import { getAllProductsFromDb } from '@/lib/server/products-db';
+import { getSiteSettingsFromDb } from '@/lib/server/settings-db';
+import { getAllChatbotFaqsFromDb } from '@/lib/server/chatbot-faq-db';
+import { getSeoConfigFromDb } from '@/lib/server/seo-db';
+import { DEFAULT_CHATBOT_FAQS } from '@/lib/chatbot-default-faqs';
+import { renderFaqAnswer } from '@/lib/chatbot-matcher';
 import {
   absoluteUrl,
   getCanonicalEnglishProducts,
@@ -10,11 +16,20 @@ import {
 } from '@/lib/seo';
 import { FAQ_I18N } from '@/lib/translations';
 
-export const revalidate = 3600;
+export const dynamic = 'force-dynamic';
 
 export async function GET() {
   const siteUrl = getSiteUrl();
-  const products = getCanonicalEnglishProducts(PRODUCTS);
+  const [dbProducts, siteSettings, dbFaqs, seoConfig] = await Promise.all([
+    getAllProductsFromDb().catch(() => PRODUCTS),
+    getSiteSettingsFromDb().catch(() => null),
+    getAllChatbotFaqsFromDb().catch(() => DEFAULT_CHATBOT_FAQS),
+    getSeoConfigFromDb(),
+  ]);
+  const products = getCanonicalEnglishProducts(dbProducts);
+  const brandName = (siteSettings?.siteName || SEO_DEFAULTS.siteName).trim() || SEO_DEFAULTS.siteName;
+  const telegramUrl = normalizeTelegramHref(siteSettings?.telegramSupportInput);
+  const activeFaqs = dbFaqs.filter((f) => f.active);
 
   const payload = {
     schemaVersion: '1.0',
@@ -23,7 +38,8 @@ export async function GET() {
       name: SEO_DEFAULTS.siteName,
       shortName: SEO_DEFAULTS.shortName,
       url: siteUrl,
-      description: SEO_DEFAULTS.defaultDescription,
+      description: seoConfig.defaultDescription,
+      geoSummary: seoConfig.geoSummary,
       currency: 'USD',
       paymentMethods: ['Binance Pay (QR Code / Pay ID)', 'BNB Smart Chain (BEP20 / BSC)'],
       verificationPolicy: 'Manual payment proof verification within 24 hours maximum',
@@ -66,6 +82,20 @@ export async function GET() {
       faq: getProductFaqItems(product),
     })),
     faq: FAQ_I18N.en,
+    knowledgeBaseFaq: activeFaqs.map((item) => ({
+      id: item.id,
+      category: item.category,
+      question: renderFaqAnswer(item.question, {
+        siteName: brandName,
+        telegram: telegramUrl,
+      }),
+      answer: renderFaqAnswer(item.answer, {
+        siteName: brandName,
+        telegram: telegramUrl,
+      }),
+      keywords: item.keywords,
+    })),
+    searchKeywords: seoConfig.keywords,
   };
 
   return NextResponse.json(payload, {

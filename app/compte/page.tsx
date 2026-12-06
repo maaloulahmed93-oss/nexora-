@@ -136,7 +136,7 @@ function AccountContent({
     isHydrated,
     user,
     currentClientAccount,
-    loginClient,
+    loginClientAsync,
     logoutUser,
     updateUserProfile,
     orders,
@@ -276,7 +276,7 @@ function AccountContent({
     [clientOrders]
   );
 
-  const handleAuthSubmit = (e: React.FormEvent) => {
+  const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!emailInput.includes('@') || passwordInput.length < 4) {
       setAuthError(
@@ -284,7 +284,7 @@ function AccountContent({
       );
       return;
     }
-    const result = loginClient(emailInput, passwordInput);
+    const result = await loginClientAsync(emailInput, passwordInput);
     if (!result.ok) {
       setAuthError(result.message);
       return;

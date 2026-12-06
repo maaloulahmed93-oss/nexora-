@@ -1,32 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { promises as fs } from 'fs';
-import path from 'path';
+import {
+  readAnalyticsStoreFromDb,
+  recordVisitInDb,
+  type AnalyticsStoreSnapshot,
+} from '@/lib/server/analytics-db';
 
 export const dynamic = 'force-dynamic';
-
-interface DayBucket {
-  visitors: string[];
-  visits: number;
-}
-
-interface RecentVisitEntry {
-  id: string;
-  path: string;
-  timestamp: string;
-  dayKey: string;
-  isNewDailyVisitor: boolean;
-}
-
-interface AnalyticsFileData {
-  days: Record<string, DayBucket>;
-  recentEntries: RecentVisitEntry[];
-}
-
-const DATA_DIR = path.join(process.cwd(), '.data');
-const DATA_FILE = path.join(DATA_DIR, 'visitor-analytics.json');
-
-let memoryStore: AnalyticsFileData | null = null;
-let writeQueue: Promise<void> = Promise.resolve();
 
 function isValidCalendarDay(dayStr: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dayStr)) return false;
@@ -49,86 +28,8 @@ function sanitizeDayKey(raw?: string | null): string {
   return diffHours <= 36 ? raw : fallback;
 }
 
-function normalizeStore(raw: unknown): AnalyticsFileData {
-  const empty: AnalyticsFileData = { days: {}, recentEntries: [] };
-  if (!raw || typeof raw !== 'object') return empty;
-  const obj = raw as Record<string, unknown>;
-  const days: Record<string, DayBucket> = {};
-
-  if (obj.days && typeof obj.days === 'object') {
-    for (const [key, val] of Object.entries(obj.days as Record<string, unknown>)) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || !val || typeof val !== 'object') {
-        continue;
-      }
-      const bucket = val as Record<string, unknown>;
-      const visitors = Array.isArray(bucket.visitors)
-        ? Array.from(
-            new Set(
-              bucket.visitors.filter((v): v is string => typeof v === 'string' && v.length > 0)
-            )
-          )
-        : [];
-      const visits =
-        typeof bucket.visits === 'number' && Number.isFinite(bucket.visits) && bucket.visits >= 0
-          ? Math.max(Math.floor(bucket.visits), visitors.length)
-          : visitors.length;
-      days[key] = { visitors, visits };
-    }
-  }
-
-  const recentEntries: RecentVisitEntry[] = Array.isArray(obj.recentEntries)
-    ? obj.recentEntries
-        .filter((item): item is RecentVisitEntry => {
-          if (!item || typeof item !== 'object') return false;
-          const rec = item as Record<string, unknown>;
-          return (
-            typeof rec.id === 'string' &&
-            typeof rec.path === 'string' &&
-            typeof rec.timestamp === 'string' &&
-            typeof rec.dayKey === 'string'
-          );
-        })
-        .slice(0, 60)
-    : [];
-
-  return { days, recentEntries };
-}
-
-async function readAnalyticsStore(): Promise<AnalyticsFileData> {
-  if (memoryStore) return memoryStore;
-  try {
-    const content = await fs.readFile(DATA_FILE, 'utf8');
-    memoryStore = normalizeStore(JSON.parse(content));
-    return memoryStore;
-  } catch {
-    memoryStore = { days: {}, recentEntries: [] };
-    return memoryStore;
-  }
-}
-
-async function writeAnalyticsStore(next: AnalyticsFileData): Promise<void> {
-  memoryStore = next;
-  try {
-    await fs.mkdir(DATA_DIR, { recursive: true });
-    const tmpFile = `${DATA_FILE}.${Date.now()}.tmp`;
-    await fs.writeFile(tmpFile, JSON.stringify(next), 'utf8');
-    await fs.rename(tmpFile, DATA_FILE);
-  } catch {
-    // Keep memoryStore active even if disk persistence is unavailable
-  }
-}
-
-function runSerialized<T>(task: () => Promise<T>): Promise<T> {
-  const result = writeQueue.then(task, task);
-  writeQueue = result.then(
-    () => undefined,
-    () => undefined
-  );
-  return result;
-}
-
 function buildAnalyticsSummary(
-  store: AnalyticsFileData,
+  store: AnalyticsStoreSnapshot,
   selectedDay: string,
   selectedMonth: string,
   selectedYear: string
@@ -280,7 +181,7 @@ export async function GET(req: NextRequest) {
       ? rawYear
       : selectedMonth.slice(0, 4);
 
-  const store = await readAnalyticsStore();
+  const store = await readAnalyticsStoreFromDb();
   return NextResponse.json(
     buildAnalyticsSummary(store, selectedDay, selectedMonth, selectedYear)
   );
@@ -316,41 +217,10 @@ export async function POST(req: NextRequest) {
       typeof body.dayKey === 'string' ? body.dayKey : undefined
     );
 
-    const updated = await runSerialized(async () => {
-      const store = await readAnalyticsStore();
-      const existingBucket = store.days[dayKey] ?? { visitors: [], visits: 0 };
-      const isNewDailyVisitor =
-        rawVisitorId.length > 0 &&
-        existingBucket.visitors.length < 50000 &&
-        !existingBucket.visitors.includes(rawVisitorId);
-
-      const nextVisitors = isNewDailyVisitor
-        ? [...existingBucket.visitors, rawVisitorId]
-        : existingBucket.visitors;
-
-      const nextDays: Record<string, DayBucket> = {
-        ...store.days,
-        [dayKey]: {
-          visitors: nextVisitors,
-          visits: existingBucket.visits + 1,
-        },
-      };
-
-      const nextEntry: RecentVisitEntry = {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        path: rawPath,
-        timestamp: new Date().toISOString(),
-        dayKey,
-        isNewDailyVisitor,
-      };
-
-      const nextStore: AnalyticsFileData = {
-        days: nextDays,
-        recentEntries: [nextEntry, ...store.recentEntries].slice(0, 60),
-      };
-
-      await writeAnalyticsStore(nextStore);
-      return { isNewDailyVisitor, dayKey };
+    const updated = await recordVisitInDb({
+      dayKey,
+      visitorId: rawVisitorId,
+      path: rawPath,
     });
 
     return NextResponse.json({ ok: true, ...updated });

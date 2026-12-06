@@ -1,10 +1,14 @@
 import type { MetadataRoute } from 'next';
 import { PRODUCTS } from '@/lib/data';
+import { getAllProductsFromDb } from '@/lib/server/products-db';
 import { absoluteUrl, getSiteUrl } from '@/lib/seo';
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export const dynamic = 'force-dynamic';
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = getSiteUrl();
   const now = new Date();
+  const liveProducts = await getAllProductsFromDb().catch(() => PRODUCTS);
 
   const staticRoutes: MetadataRoute.Sitemap = [
     {
@@ -37,7 +41,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     },
   ];
 
-  const productRoutes: MetadataRoute.Sitemap = PRODUCTS.map((product) => ({
+  const productRoutes: MetadataRoute.Sitemap = liveProducts.map((product) => ({
     url: `${siteUrl}/produit/${product.slug}`,
     lastModified: now,
     changeFrequency: 'weekly',

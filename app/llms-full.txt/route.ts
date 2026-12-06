@@ -1,5 +1,11 @@
 import { NextResponse } from 'next/server';
-import { PRODUCTS } from '@/lib/data';
+import { PRODUCTS, normalizeTelegramHref } from '@/lib/data';
+import { getAllProductsFromDb } from '@/lib/server/products-db';
+import { getSiteSettingsFromDb } from '@/lib/server/settings-db';
+import { getAllChatbotFaqsFromDb } from '@/lib/server/chatbot-faq-db';
+import { getSeoConfigFromDb } from '@/lib/server/seo-db';
+import { DEFAULT_CHATBOT_FAQS } from '@/lib/chatbot-default-faqs';
+import { renderFaqAnswer } from '@/lib/chatbot-matcher';
 import {
   getCanonicalEnglishProducts,
   getProductFaqItems,
@@ -8,11 +14,20 @@ import {
 } from '@/lib/seo';
 import { FAQ_I18N } from '@/lib/translations';
 
-export const revalidate = 3600;
+export const dynamic = 'force-dynamic';
 
 export async function GET() {
   const siteUrl = getSiteUrl();
-  const products = getCanonicalEnglishProducts(PRODUCTS);
+  const [dbProducts, siteSettings, dbFaqs, seoConfig] = await Promise.all([
+    getAllProductsFromDb().catch(() => PRODUCTS),
+    getSiteSettingsFromDb().catch(() => null),
+    getAllChatbotFaqsFromDb().catch(() => DEFAULT_CHATBOT_FAQS),
+    getSeoConfigFromDb(),
+  ]);
+  const products = getCanonicalEnglishProducts(dbProducts);
+  const brandName = (siteSettings?.siteName || SEO_DEFAULTS.shortName).trim() || SEO_DEFAULTS.shortName;
+  const telegramUrl = normalizeTelegramHref(siteSettings?.telegramSupportInput);
+  const activeFaqs = dbFaqs.filter((f) => f.active);
 
   const sections: string[] = [
     `# ${SEO_DEFAULTS.siteName} — Complete Catalog & AI Search Reference`,
@@ -22,7 +37,9 @@ export async function GET() {
     `Setup & Compatibility Guide: ${siteUrl}/guide`,
     `Structured JSON Feed: ${siteUrl}/catalog.json`,
     `Supported Languages: English, French, Italian, Spanish, Arabic`,
-    `Summary: ${SEO_DEFAULTS.defaultDescription}`,
+    `Summary: ${seoConfig.defaultDescription}`,
+    `GEO Overview: ${seoConfig.geoSummary}`,
+    `Target Keywords: ${seoConfig.keywords.join(', ')}`,
     '',
     '## Purchase, Payment & Verification Workflow',
     '1. Select any 12-month subscription (1 connection or 2 simultaneous connections) and proceed to Checkout.',
@@ -79,6 +96,29 @@ export async function GET() {
   for (const faq of FAQ_I18N.en) {
     sections.push(`### ${faq.question}`);
     sections.push(faq.answer);
+    sections.push('');
+  }
+
+  sections.push('---');
+  sections.push('');
+  sections.push(
+    `## Extended Customer Q&A & Search Keywords (${activeFaqs.length} Verified Topics)`
+  );
+  sections.push('');
+  for (const faq of activeFaqs) {
+    const q = renderFaqAnswer(faq.question, {
+      siteName: brandName,
+      telegram: telegramUrl,
+    });
+    const a = renderFaqAnswer(faq.answer, {
+      siteName: brandName,
+      telegram: telegramUrl,
+    });
+    sections.push(`### [${faq.category}] ${q}`);
+    sections.push(a);
+    if (faq.keywords.length > 0) {
+      sections.push(`- **Search Keywords**: ${faq.keywords.join(', ')}`);
+    }
     sections.push('');
   }
 

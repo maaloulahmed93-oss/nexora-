@@ -22,6 +22,7 @@ export function LiveChatWidget() {
     paymentConfig,
     user,
     currentVisitorThread,
+    isChatbotReplying,
     sendVisitorChatMessage,
     markVisitorChatReadByVisitor,
   } = useStore();
@@ -80,7 +81,7 @@ export function LiveChatWidget() {
     if (isOpen) {
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [isOpen, messages.length]);
+  }, [isOpen, messages.length, isChatbotReplying]);
 
   if (pathname?.startsWith('/admin')) {
     return null;
@@ -278,8 +279,30 @@ export function LiveChatWidget() {
               );
             })}
 
+            {/* Typing indicator while auto-reply is being prepared */}
+            {isChatbotReplying && (
+              <div className="flex flex-col items-start">
+                <div className="rounded-2xl rounded-tl-sm bg-[#161336] border border-emerald-400/35 px-3.5 py-2.5 text-xs text-emerald-300">
+                  <div className="flex items-center gap-1.5 font-semibold text-[11px] mb-1.5">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                    <span>{brandName} Admin</span>
+                  </div>
+                  <div className="flex items-center gap-2 py-0.5 text-[#D1CFE8]">
+                    <div className="flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-full bg-emerald-300 animate-bounce [animation-delay:0ms]" />
+                      <span className="w-2 h-2 rounded-full bg-emerald-300 animate-bounce [animation-delay:150ms]" />
+                      <span className="w-2 h-2 rounded-full bg-emerald-300 animate-bounce [animation-delay:300ms]" />
+                    </div>
+                    <span className="text-[11px] text-[#A5A3C7]">
+                      {t('is typing...')}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Contextual Telegram fallback if still waiting for admin reply */}
-            {waitingForAdminReply && (
+            {waitingForAdminReply && !isChatbotReplying && (
               <div className="rounded-2xl bg-[#0A1329]/90 border border-[#229ED9]/35 p-3 space-y-2">
                 <p className="text-[11px] text-[#D7EEFC] leading-relaxed">
                   {t(

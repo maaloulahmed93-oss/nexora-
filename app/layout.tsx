@@ -18,6 +18,8 @@ import {
   getSiteUrl,
   SEO_DEFAULTS,
 } from '@/lib/seo';
+import { getSeoConfigFromDb } from '@/lib/server/seo-db';
+import { getSiteSettingsFromDb } from '@/lib/server/settings-db';
 
 const siteUrl = getSiteUrl();
 
@@ -28,62 +30,85 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl),
-  applicationName: SEO_DEFAULTS.siteName,
-  title: {
-    default: SEO_DEFAULTS.defaultTitle,
-    template: SEO_DEFAULTS.titleTemplate,
-  },
-  description: SEO_DEFAULTS.defaultDescription,
-  keywords: SEO_DEFAULTS.keywords,
-  authors: [{ name: SEO_DEFAULTS.siteName, url: siteUrl }],
-  creator: SEO_DEFAULTS.siteName,
-  publisher: SEO_DEFAULTS.siteName,
-  category: 'Digital Subscriptions & Streaming',
-  referrer: 'origin-when-cross-origin',
-  icons: {
-    icon: [
-      { url: '/favicon.ico', sizes: '48x48' },
-      { url: '/favicon-48x48.png', type: 'image/png', sizes: '48x48' },
-      { url: '/favicon-96x96.png', type: 'image/png', sizes: '96x96' },
-      { url: '/icon-192x192.png', type: 'image/png', sizes: '192x192' },
-    ],
-    shortcut: '/favicon.ico',
-    apple: [{ url: '/apple-touch-icon.png', type: 'image/png', sizes: '180x180' }],
-  },
-  alternates: {
-    canonical: '/',
-  },
-  robots: {
-    index: true,
-    follow: true,
-    nocache: false,
-    googleBot: {
+export async function generateMetadata(): Promise<Metadata> {
+  const [seo, settings] = await Promise.all([
+    getSeoConfigFromDb(),
+    getSiteSettingsFromDb().catch(() => null),
+  ]);
+  const brandName = (settings?.siteName || SEO_DEFAULTS.shortName).trim() || SEO_DEFAULTS.shortName;
+  const fullSiteName = brandName.toLowerCase().includes('iptv')
+    ? brandName
+    : `${brandName} IPTV Store`;
+
+  return {
+    metadataBase: new URL(siteUrl),
+    applicationName: fullSiteName,
+    title: {
+      default: seo.defaultTitle,
+      template: `%s | ${brandName}`,
+    },
+    description: seo.defaultDescription,
+    keywords: seo.keywords,
+    authors: [{ name: fullSiteName, url: siteUrl }],
+    creator: fullSiteName,
+    publisher: fullSiteName,
+    category: 'Digital Subscriptions & Streaming',
+    referrer: 'origin-when-cross-origin',
+    ...(seo.googleSiteVerification || seo.bingSiteVerification
+      ? {
+          verification: {
+            ...(seo.googleSiteVerification
+              ? { google: seo.googleSiteVerification }
+              : {}),
+            ...(seo.bingSiteVerification
+              ? { other: { 'msvalidate.01': seo.bingSiteVerification } }
+              : {}),
+          },
+        }
+      : {}),
+    icons: {
+      icon: [
+        { url: '/favicon.ico', sizes: '48x48' },
+        { url: '/favicon-48x48.png', type: 'image/png', sizes: '48x48' },
+        { url: '/favicon-96x96.png', type: 'image/png', sizes: '96x96' },
+        { url: '/icon-192x192.png', type: 'image/png', sizes: '192x192' },
+      ],
+      shortcut: '/favicon.ico',
+      apple: [
+        { url: '/apple-touch-icon.png', type: 'image/png', sizes: '180x180' },
+      ],
+    },
+    alternates: {
+      canonical: '/',
+    },
+    robots: {
       index: true,
       follow: true,
-      'max-video-preview': -1,
-      'max-image-preview': 'large',
-      'max-snippet': -1,
+      nocache: false,
+      googleBot: {
+        index: true,
+        follow: true,
+        'max-video-preview': -1,
+        'max-image-preview': 'large',
+        'max-snippet': -1,
+      },
     },
-  },
-  openGraph: {
-    type: 'website',
-    locale: 'en_US',
-    alternateLocale: ['fr_FR', 'it_IT', 'es_ES', 'ar_TN'],
-    url: '/',
-    siteName: SEO_DEFAULTS.siteName,
-    title: SEO_DEFAULTS.defaultTitle,
-    description:
-      'Compare 9 annual 12-month IPTV plans (MovieTop, Shark 4K, Alpha ACs, Sonic TV, SmartX2 4K) from $10. Instant setup guide & Binance Pay.',
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: SEO_DEFAULTS.defaultTitle,
-    description:
-      '12-Month IPTV & 4K Streaming Subscriptions (MovieTop, Shark 4K, Alpha ACs, Sonic TV, SmartX2 4K) from $10 via Binance Pay & BEP20.',
-  },
-};
+    openGraph: {
+      type: 'website',
+      locale: 'en_US',
+      alternateLocale: ['fr_FR', 'it_IT', 'es_ES', 'ar_TN'],
+      url: '/',
+      siteName: fullSiteName,
+      title: seo.defaultTitle,
+      description: seo.defaultDescription,
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: seo.defaultTitle,
+      description: seo.defaultDescription,
+    },
+  };
+}
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   const organizationJsonLd = buildOrganizationJsonLd();

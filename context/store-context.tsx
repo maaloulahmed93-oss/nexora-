@@ -130,6 +130,11 @@ interface StoreContextValue {
   currentClientAccount: ClientAccount | null;
   clientAccounts: ClientAccount[];
   loginClient: (email: string, password: string) => { ok: boolean; message: string };
+  loginClientAsync: (
+    email: string,
+    password: string
+  ) => Promise<{ ok: boolean; message: string }>;
+  syncOrderFromServer: (orderId: string) => Promise<void>;
   logoutUser: () => void;
   updateUserProfile: (updates: Partial<DemoUser>) => void;
   orders: DemoOrder[];
@@ -207,6 +212,7 @@ interface StoreContextValue {
   chatbotThreads: ChatbotThread[];
   visitorThreadId: string;
   currentVisitorThread: ChatbotThread | null;
+  isChatbotReplying: boolean;
   sendVisitorChatMessage: (
     text: string,
     visitorName?: string,
@@ -292,17 +298,15 @@ function normalizePaymentConfigPayload(
 }
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
-  const { t, tStatus } = useLanguage();
+  const { language, t, tStatus } = useLanguage();
   const [cart, setCart] = useState<CartItem[]>(DEFAULT_CART);
   const [promoCode, setPromoCode] = useState<string>('');
   const [discountRate, setDiscountRate] = useState<number>(0);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [user, setUser] = useState<DemoUser | null>(null);
-  const [clientAccounts, setClientAccounts] = useState<ClientAccount[]>(
-    INITIAL_CLIENT_ACCOUNTS
-  );
-  const [orders, setOrders] = useState<DemoOrder[]>(INITIAL_DEMO_ORDERS);
+  const [clientAccounts, setClientAccounts] = useState<ClientAccount[]>([]);
+  const [orders, setOrders] = useState<DemoOrder[]>([]);
   const [products, setProducts] = useState<Product[]>(PRODUCTS);
   const [adminLoggedIn, setAdminLoggedIn] = useState<boolean>(false);
   const [paymentConfig, setPaymentConfig] = useState<PaymentConfig>(
@@ -314,6 +318,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [complaints, setComplaints] = useState<ClientComplaint[]>([]);
   const [chatbotThreads, setChatbotThreads] = useState<ChatbotThread[]>([]);
   const [visitorThreadId, setVisitorThreadId] = useState<string>('');
+  const [isChatbotReplying, setIsChatbotReplying] = useState<boolean>(false);
 
   const [hydrated, setHydrated] = useState(false);
 
@@ -865,30 +870,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           STORE_STORAGE_KEYS.clientAccounts
         );
         if (savedAccounts) {
-          const seedPriceBySubId: Record<string, number> = {
-            'sub-nx84912-shark': 18,
-            'sub-nx84912-alpha': 26,
-            'sub-nx84912-alpha-acs': 26,
-            'sub-nx84105-movietop': 13,
-          };
-          const shouldSyncSeedPrices = !pricesMigrated || !pricesFinalMigrated;
-          const nextAccounts = shouldSyncSeedPrices
-            ? savedAccounts.map((acc) => ({
-                ...acc,
-                subscriptions: acc.subscriptions.map((sub) =>
-                  seedPriceBySubId[sub.id] !== undefined
-                    ? { ...sub, unitPriceUsdt: seedPriceBySubId[sub.id] }
-                    : sub
-                ),
-              }))
-            : savedAccounts;
-          if (shouldSyncSeedPrices) {
-            storeRepository.writeJson(
-              STORE_STORAGE_KEYS.clientAccounts,
-              nextAccounts
-            );
-          }
-          setClientAccounts(nextAccounts);
+          const cleanAccounts = savedAccounts.filter(
+            (acc) => acc.email.trim().toLowerCase() !== 'ahmed@nexora-client.io'
+          );
+          setClientAccounts(cleanAccounts);
         }
 
         const savedUser = storeRepository.readJson<DemoUser>(
@@ -902,28 +887,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           STORE_STORAGE_KEYS.orders
         );
         if (savedOrders) {
-          const nextOrders = !pricesMigrated
-            ? savedOrders.map((ord) => {
-                const seedOrder = INITIAL_DEMO_ORDERS.find(
-                  (d) => d.id === ord.id
-                );
-                if (!seedOrder) return ord;
-                const isUntouchedSeedAmount =
-                  (ord.id === 'NX-84912' && ord.totalUsdt === 140) ||
-                  (ord.id === 'NX-84105' && ord.totalUsdt === 55);
-                if (!isUntouchedSeedAmount) return ord;
-                return {
-                  ...ord,
-                  items: seedOrder.items,
-                  subtotalUsdt: seedOrder.subtotalUsdt,
-                  totalUsdt: seedOrder.totalUsdt,
-                };
-              })
-            : savedOrders;
-          if (!pricesMigrated) {
-            storeRepository.writeJson(STORE_STORAGE_KEYS.orders, nextOrders);
-          }
-          setOrders(nextOrders);
+          const cleanOrders = savedOrders.filter(
+            (ord) => ord.id !== 'NX-84912' && ord.id !== 'NX-84105'
+          );
+          setOrders(cleanOrders);
         }
 
         if (!pricesMigrated) {
@@ -1205,12 +1172,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           setComplaints(savedComplaints);
         }
 
-        const savedChatbotThreads = storeRepository.readJson<ChatbotThread[]>(
-          STORE_STORAGE_KEYS.chatbotThreads
-        );
-        if (savedChatbotThreads) {
-          setChatbotThreads(savedChatbotThreads);
-        }
+        storeRepository.remove(STORE_STORAGE_KEYS.chatbotThreads);
 
         let sessionId =
           storeRepository.readRaw(STORE_STORAGE_KEYS.chatbotSessionId) || '';
@@ -1234,6 +1196,207 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }, 0);
     return () => window.clearTimeout(timer);
   }, []);
+
+  // Load live catalog & site settings (hero image, logo, payment config) from MongoDB
+  useEffect(() => {
+    let active = true;
+    const syncStoreFromServer = async () => {
+      try {
+        const [productsRes, settingsRes, supportRes] = await Promise.all([
+          fetch('/api/products', { cache: 'no-store' }),
+          fetch('/api/settings', { cache: 'no-store' }),
+          fetch('/api/support', { cache: 'no-store' }),
+        ]);
+
+        if (productsRes.ok) {
+          const data = (await productsRes.json()) as {
+            ok?: boolean;
+            products?: Product[];
+          };
+          if (active && data.ok && Array.isArray(data.products)) {
+            setProducts(data.products);
+            storeRepository.writeJson(
+              STORE_STORAGE_KEYS.products,
+              data.products
+            );
+          }
+        }
+
+        if (settingsRes.ok) {
+          const settingsData = (await settingsRes.json()) as {
+            ok?: boolean;
+            settings?: Partial<PaymentConfig> | null;
+          };
+          if (active && settingsData.ok && settingsData.settings) {
+            const nextCfg = normalizePaymentConfigPayload(
+              settingsData.settings
+            );
+            setPaymentConfig(nextCfg);
+            storeRepository.writeJson(
+              STORE_STORAGE_KEYS.paymentConfig,
+              nextCfg
+            );
+          }
+        }
+
+        if (supportRes.ok) {
+          const supportData = (await supportRes.json()) as {
+            ok?: boolean;
+            messages?: SupportContactMessage[];
+          };
+          if (active && supportData.ok && Array.isArray(supportData.messages)) {
+            setSupportMessages(supportData.messages);
+            storeRepository.writeJson(
+              STORE_STORAGE_KEYS.supportMessages,
+              supportData.messages
+            );
+          }
+        }
+      } catch {
+        // Fallback to localStorage cache if offline
+      }
+    };
+    void syncStoreFromServer();
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void syncStoreFromServer();
+      }
+    };
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+
+    return () => {
+      active = false;
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+    };
+  }, []);
+
+  // Real-time MongoDB sync for Chatbot threads (strictly isolated per visitor, full list for Admin)
+  useEffect(() => {
+    if (!hydrated) return;
+    if (!adminLoggedIn && !visitorThreadId) return;
+
+    let active = true;
+    const endpoint = adminLoggedIn
+      ? '/api/chat?scope=all'
+      : `/api/chat?threadId=${encodeURIComponent(visitorThreadId)}`;
+
+    const syncChatThreads = async () => {
+      try {
+        const res = await fetch(endpoint, { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          ok?: boolean;
+          threads?: ChatbotThread[];
+        };
+        if (active && data.ok && Array.isArray(data.threads)) {
+          setChatbotThreads(data.threads);
+        }
+      } catch {
+        // Silent fallback if offline
+      }
+    };
+
+    void syncChatThreads();
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void syncChatThreads();
+      }
+    }, 5000);
+
+    const handleFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void syncChatThreads();
+      }
+    };
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleFocus);
+
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleFocus);
+    };
+  }, [hydrated, adminLoggedIn, visitorThreadId]);
+
+  // Real-time MongoDB sync for Orders, Client Accounts & Complaints (isolated by user email or full scope for Admin)
+  useEffect(() => {
+    if (!hydrated) return;
+    const cleanEmail = user?.email?.trim().toLowerCase() ?? '';
+    if (!adminLoggedIn && !cleanEmail) return;
+
+    let active = true;
+    const querySuffix = adminLoggedIn
+      ? 'scope=all'
+      : `email=${encodeURIComponent(cleanEmail)}`;
+
+    const syncCommerceData = async () => {
+      try {
+        const [ordersRes, clientsRes, complaintsRes] = await Promise.all([
+          fetch(`/api/orders?${querySuffix}`, { cache: 'no-store' }),
+          fetch(`/api/clients?${querySuffix}`, { cache: 'no-store' }),
+          fetch(`/api/complaints?${querySuffix}`, { cache: 'no-store' }),
+        ]);
+
+        if (ordersRes.ok) {
+          const data = (await ordersRes.json()) as {
+            ok?: boolean;
+            orders?: DemoOrder[];
+          };
+          if (active && data.ok && Array.isArray(data.orders)) {
+            setOrders(data.orders);
+          }
+        }
+
+        if (clientsRes.ok) {
+          const data = (await clientsRes.json()) as {
+            ok?: boolean;
+            accounts?: ClientAccount[];
+          };
+          if (active && data.ok && Array.isArray(data.accounts)) {
+            setClientAccounts(data.accounts);
+          }
+        }
+
+        if (complaintsRes.ok) {
+          const data = (await complaintsRes.json()) as {
+            ok?: boolean;
+            complaints?: ClientComplaint[];
+          };
+          if (active && data.ok && Array.isArray(data.complaints)) {
+            setComplaints(data.complaints);
+          }
+        }
+      } catch {
+        // Silent fallback when offline
+      }
+    };
+
+    void syncCommerceData();
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void syncCommerceData();
+      }
+    }, 5000);
+
+    const handleFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void syncCommerceData();
+      }
+    };
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleFocus);
+
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleFocus);
+    };
+  }, [hydrated, adminLoggedIn, user?.email]);
 
   // Full cross-tab real-time synchronization between Admin and Storefront tabs
   useEffect(() => {
@@ -1369,13 +1532,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     storeRepository.writeJson(STORE_STORAGE_KEYS.complaints, complaints);
   }, [complaints, hydrated]);
 
-  useEffect(() => {
-    if (!hydrated || !hydratedWriteReadyRef.current) return;
-    storeRepository.writeJson(
-      STORE_STORAGE_KEYS.chatbotThreads,
-      chatbotThreads
-    );
-  }, [chatbotThreads, hydrated]);
+  // Chat threads are persisted in MongoDB with a 2-hour TTL; do not cache in localStorage.
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -1564,6 +1721,79 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return { ok: true, message: t('Login successful') };
   };
 
+  const loginClientAsync = async (email: string, password: string) => {
+    const cleanEmail = email.trim().toLowerCase();
+    try {
+      const res = await fetch('/api/clients/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail, password }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        code?: string;
+        account?: ClientAccount;
+      };
+      if (res.ok && data.ok && data.account) {
+        const account = data.account;
+        setClientAccounts((prev) => [
+          account,
+          ...prev.filter((a) => a.email.trim().toLowerCase() !== cleanEmail),
+        ]);
+        setUser({
+          name: account.name,
+          email: account.email,
+          telegram: account.telegram,
+          preferredNetwork: account.preferredNetwork,
+        });
+        const brand = (paymentConfig.siteName || 'Maxxstram').trim() || 'Maxxstram';
+        showToast(
+          t('Welcome to NEXORA, {name}', { name: account.name }).replace(
+            /\bNEXORA\b/gi,
+            brand
+          )
+        );
+        return { ok: true, message: t('Login successful') };
+      }
+      if (data.code === 'WRONG_PASSWORD') {
+        return { ok: false, message: t('Incorrect password.') };
+      }
+      if (data.code === 'NOT_FOUND') {
+        return {
+          ok: false,
+          message: t(
+            'No account found for this email. An account is created only after purchasing and paying for a subscription.'
+          ),
+        };
+      }
+    } catch {
+      // Fallback to local state if offline
+    }
+    return loginClient(email, password);
+  };
+
+  const syncOrderFromServer = async (orderId: string) => {
+    if (!orderId.trim()) return;
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}`, {
+        cache: 'no-store',
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as { ok?: boolean; order?: DemoOrder };
+      if (data.ok && data.order) {
+        const serverOrder = data.order;
+        setOrders((prev) => {
+          const exists = prev.some((o) => o.id === serverOrder.id);
+          return exists
+            ? prev.map((o) => (o.id === serverOrder.id ? serverOrder : o))
+            : [serverOrder, ...prev];
+        });
+      }
+    } catch {
+      // Silent fallback
+    }
+  };
+
   const logoutUser = () => {
     setUser(null);
     showToast(t('You have been signed out'));
@@ -1587,10 +1817,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       )
     );
     showToast(t('Account settings saved'));
+    void fetch(`/api/clients/${encodeURIComponent(cleanEmail)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'profile',
+        profile: {
+          name: updates.name,
+          telegram: updates.telegram,
+          preferredNetwork: updates.preferredNetwork,
+        },
+      }),
+    }).catch(() => undefined);
   };
 
   const addOrder = (order: DemoOrder) => {
     setOrders((prev) => [order, ...prev]);
+    void fetch('/api/orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(order),
+    }).catch(() => undefined);
   };
 
   const getOrderById = (id: string) => {
@@ -1672,6 +1919,66 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       })
     );
 
+    if (targetOrder) {
+      const firstName = targetOrder.customerName?.split(' ')[0] ?? 'Client';
+      const alreadyWelcomed = (targetOrder.chatMessages ?? []).some(
+        (m) => m.sender === 'owner'
+      );
+      const proofMessagesToPush: OrderChatMessage[] = alreadyWelcomed
+        ? [
+            {
+              id: `sys-${Date.now()}`,
+              sender: 'system',
+              text: t('Payment proof updated ({file}). Verification in progress.', {
+                file: proofFileName,
+              }),
+              timestamp: time,
+              attachmentUrl: proofImageUrl,
+            },
+          ]
+        : [
+            {
+              id: `sys-${Date.now()}`,
+              sender: 'system',
+              text: t(
+                'Payment proof received ({file}). Verification in progress (24h max).',
+                { file: proofFileName }
+              ),
+              timestamp: time,
+              attachmentUrl: proofImageUrl,
+            },
+            {
+              id: `own-${Date.now() + 1}`,
+              sender: 'owner',
+              text: t(
+                'Hello {name}! We received your payment screenshot for order #{id} ({summary}). We are verifying your Binance transfer now (this takes a maximum of 24 hours without exceeding 24h), and your NEXORA Client Area has been created. Once verified, you will find your activation guide, your subscription code/credentials, and direct live chat with the administrator inside your Client Area.',
+                {
+                  name: firstName,
+                  id: targetOrder.id,
+                  summary: targetOrder.itemsSummary,
+                }
+              ).replace(/\bNEXORA\b/gi, brand),
+              timestamp: time,
+            },
+          ];
+
+      void fetch(`/api/orders/${encodeURIComponent(orderId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          updates: {
+            txReference: txReference || targetOrder.txReference,
+            proofImageUrl,
+            proofFileName,
+            status: 'Vérification en cours',
+            chatUnlocked: true,
+            unreadForAdmin: true,
+          },
+          pushMessages: proofMessagesToPush,
+        }),
+      }).catch(() => undefined);
+    }
+
     let loggedInNow = Boolean(user);
 
     if (targetOrder?.customerEmail) {
@@ -1740,6 +2047,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return [newAccount, ...prev];
       });
 
+      void fetch('/api/clients', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: targetOrder.customerEmail!.trim(),
+          name: displayName,
+          password: targetOrder.customerPassword || 'nexora123',
+          telegram: targetOrder.customerContact || '',
+          preferredNetwork: targetOrder.paymentMethod.includes('BEP20')
+            ? 'BEP20'
+            : targetOrder.paymentMethod.includes('TRC20')
+              ? 'TRC20'
+              : 'Binance Pay',
+          createdAt: nowIso,
+          subscriptions: pendingSubs,
+        }),
+      }).catch(() => undefined);
+
       const canAutoSignIn =
         !existingAcc ||
         (user && user.email.trim().toLowerCase() === cleanEmail) ||
@@ -1804,6 +2129,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           : order
       )
     );
+
+    const unreadPatch =
+      sender === 'client'
+        ? { unreadForAdmin: true }
+        : sender === 'owner'
+          ? { unreadForAdmin: false }
+          : {};
+    void fetch(`/api/orders/${encodeURIComponent(orderId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        updates: { chatUnlocked: true, ...unreadPatch },
+        pushMessages: [msg],
+      }),
+    }).catch(() => undefined);
   };
 
   const markOrderChatReadByAdmin = (orderId: string) => {
@@ -1814,6 +2154,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           : order
       )
     );
+    void fetch(`/api/orders/${encodeURIComponent(orderId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ updates: { unreadForAdmin: false } }),
+    }).catch(() => undefined);
   };
 
   const markOrderActivated = (
@@ -1857,32 +2202,48 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     const brand = (paymentConfig.siteName || 'Maxxstram').trim() || 'Maxxstram';
 
+    const activationMsg: OrderChatMessage = {
+      id: `act-${Date.now()}`,
+      sender: 'owner',
+      text: t(
+        'Payment verified and confirmed by NEXORA administrator! Your subscription is now active in your Client Area (12 Months). Your code and activation guide are available in My Subscriptions:'
+      ).replace(/\bNEXORA\b/gi, brand),
+      timestamp: time,
+      guides: guides.length > 0 ? guides : undefined,
+    };
+    const deliveryNote = `Compte activé (12 Mois) — Code & Guide livrés à ${targetOrder.customerEmail ?? 'client'}`;
+
     setOrders((prev) =>
       prev.map((order) => {
         if (order.id !== orderId) return order;
-
-        const activationMsg: OrderChatMessage = {
-          id: `act-${Date.now()}`,
-          sender: 'owner',
-          text: t(
-            'Payment verified and confirmed by NEXORA administrator! Your subscription is now active in your Client Area (12 Months). Your code and activation guide are available in My Subscriptions:'
-          ).replace(/\bNEXORA\b/gi, brand),
-          timestamp: time,
-          guides: guides.length > 0 ? guides : undefined,
-        };
         return {
           ...order,
           status: 'Compte activé',
           chatUnlocked: true,
           unreadForAdmin: false,
-          deliveryNote: `Compte activé (12 Mois) — Code & Guide livrés à ${order.customerEmail ?? 'client'}`,
+          deliveryNote,
           chatMessages: [...(order.chatMessages ?? []), activationMsg],
         };
       })
     );
 
+    void fetch(`/api/orders/${encodeURIComponent(orderId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        updates: {
+          status: 'Compte activé',
+          chatUnlocked: true,
+          unreadForAdmin: false,
+          deliveryNote,
+        },
+        pushMessages: [activationMsg],
+      }),
+    }).catch(() => undefined);
+
     if (targetOrder?.customerEmail) {
       const cleanEmail = targetOrder.customerEmail.trim().toLowerCase();
+      let updatedAccountForDb: ClientAccount | null = null;
       setClientAccounts((prev) => {
         const existing = prev.find(
           (acc) => acc.email.trim().toLowerCase() === cleanEmail
@@ -1909,14 +2270,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                   activationGuide: customGuide ?? sub.activationGuide,
                 };
               });
-              return { ...acc, subscriptions: updatedSubs };
+              updatedAccountForDb = { ...acc, subscriptions: updatedSubs };
+              return updatedAccountForDb;
             }
 
             const existingForOrder = acc.subscriptions.filter(
               (s) => s.orderId === targetOrder.id
             );
             if (existingForOrder.length > 0) {
-              return {
+              updatedAccountForDb = {
                 ...acc,
                 subscriptions: acc.subscriptions.map((sub) => {
                   if (sub.orderId !== targetOrder.id) return sub;
@@ -1937,6 +2299,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                   };
                 }),
               };
+              return updatedAccountForDb;
             }
 
             const createdSubs: ClientSubscription[] = orderItems.map(
@@ -1961,10 +2324,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 };
               }
             );
-            return {
+            updatedAccountForDb = {
               ...acc,
               subscriptions: [...createdSubs, ...acc.subscriptions],
             };
+            return updatedAccountForDb;
           });
         }
 
@@ -1989,23 +2353,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           };
         });
 
-        return [
-          {
-            email: targetOrder.customerEmail!.trim(),
-            name: targetOrder.customerName?.trim() || `Client ${brand}`,
-            password: targetOrder.customerPassword || 'nexora123',
-            telegram: targetOrder.customerContact || '',
-            preferredNetwork: targetOrder.paymentMethod.includes('BEP20')
-              ? 'BEP20'
-              : targetOrder.paymentMethod.includes('TRC20')
-                ? 'TRC20'
-                : 'Binance Pay',
-            createdAt: nowIso,
-            subscriptions: newSubs,
-          },
-          ...prev,
-        ];
+        updatedAccountForDb = {
+          email: targetOrder.customerEmail!.trim(),
+          name: targetOrder.customerName?.trim() || `Client ${brand}`,
+          password: targetOrder.customerPassword || 'nexora123',
+          telegram: targetOrder.customerContact || '',
+          preferredNetwork: targetOrder.paymentMethod.includes('BEP20')
+            ? 'BEP20'
+            : targetOrder.paymentMethod.includes('TRC20')
+              ? 'TRC20'
+              : 'Binance Pay',
+          createdAt: nowIso,
+          subscriptions: newSubs,
+        };
+        return [updatedAccountForDb, ...prev];
       });
+
+      if (updatedAccountForDb) {
+        void fetch('/api/clients', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(updatedAccountForDb),
+        }).catch(() => undefined);
+      }
     }
 
     showToast(t('Payment validated — Account activated (12 Months) and guides sent!'));
@@ -2049,6 +2419,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       })
     );
     showToast('Code, identifiants et guide mis à jour dans l’Espace Client');
+    void fetch(`/api/clients/${encodeURIComponent(cleanEmail)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'delivery',
+        subscriptionId,
+        delivery,
+      }),
+    }).catch(() => undefined);
   };
 
   const getProductByIdFromStore = (id: string) =>
@@ -2071,6 +2450,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const addProduct = (product: Product) => {
     setProducts((prev) => [product, ...prev]);
     showToast(`Abonnement « ${product.name} » ajouté à la plateforme`);
+    void fetch('/api/products', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(product),
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error('Failed to save product');
+      })
+      .catch(() => {
+        showToast('Erreur de sauvegarde MongoDB pour ce produit');
+      });
   };
 
   const updateProduct = (productId: string, updates: Partial<Product>) => {
@@ -2078,46 +2468,92 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       prev.map((p) => (p.id === productId ? { ...p, ...updates } : p))
     );
     showToast('Abonnement mis à jour');
+
+    // Preserve explicit undefined clears (imageUrl, badge, activationGuide) as null in JSON so MongoDB unsets them
+    const serializedUpdates: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(
+      updates as Record<string, unknown>
+    )) {
+      serializedUpdates[key] = value === undefined ? null : value;
+    }
+
+    void fetch(`/api/products/${encodeURIComponent(productId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(serializedUpdates),
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error('Failed to update product');
+      })
+      .catch(() => {
+        showToast('Erreur de mise à jour MongoDB');
+      });
   };
 
   const deleteProduct = (productId: string) => {
     setProducts((prev) => prev.filter((p) => p.id !== productId));
     showToast('Abonnement supprimé du catalogue');
+    void fetch(`/api/products/${encodeURIComponent(productId)}`, {
+      method: 'DELETE',
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error('Failed to delete product');
+      })
+      .catch(() => {
+        showToast('Erreur de suppression MongoDB');
+      });
   };
 
   const addAccountStockToProduct = (
     productId: string,
     account: AdminAccountStockItem
   ) => {
+    let nextStockAccounts: AdminAccountStockItem[] | null = null;
     setProducts((prev) =>
-      prev.map((p) =>
-        p.id === productId
-          ? {
-              ...p,
-              stockAccounts: [account, ...(p.stockAccounts ?? [])],
-            }
-          : p
-      )
+      prev.map((p) => {
+        if (p.id !== productId) return p;
+        nextStockAccounts = [account, ...(p.stockAccounts ?? [])];
+        return {
+          ...p,
+          stockAccounts: nextStockAccounts,
+        };
+      })
     );
     showToast('Compte enregistré');
+    if (nextStockAccounts) {
+      void fetch(`/api/products/${encodeURIComponent(productId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stockAccounts: nextStockAccounts }),
+      }).catch(() => undefined);
+    }
   };
 
   const removeAccountStockFromProduct = (
     productId: string,
     accountId: string
   ) => {
+    let nextStockAccounts: AdminAccountStockItem[] | null = null;
     setProducts((prev) =>
       prev.map((p) => {
         if (p.id !== productId) return p;
+        nextStockAccounts = (p.stockAccounts ?? []).filter(
+          (a) => a.id !== accountId
+        );
         return {
           ...p,
-          stockAccounts: (p.stockAccounts ?? []).filter(
-            (a) => a.id !== accountId
-          ),
+          stockAccounts: nextStockAccounts,
         };
       })
     );
     showToast('Compte retiré');
+    if (nextStockAccounts) {
+      void fetch(`/api/products/${encodeURIComponent(productId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stockAccounts: nextStockAccounts }),
+      }).catch(() => undefined);
+    }
   };
 
   const updatePaymentConfig = (updates: Partial<PaymentConfig>) => {
@@ -2126,6 +2562,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       ...updates,
     }));
     showToast('Configuration enregistrée');
+
+    const serializedUpdates: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(
+      updates as Record<string, unknown>
+    )) {
+      serializedUpdates[key] = value === undefined ? null : value;
+    }
+
+    void fetch('/api/settings', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(serializedUpdates),
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error('Failed to save settings');
+      })
+      .catch(() => {
+        showToast('Erreur de sauvegarde MongoDB');
+      });
   };
 
   useEffect(() => {
@@ -2161,6 +2616,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const resetPaymentConfig = () => {
     setPaymentConfig(DEFAULT_PAYMENT_CONFIG);
     showToast('Configuration réinitialisée');
+    void fetch('/api/settings', { method: 'DELETE' }).catch(() => undefined);
   };
 
   const addSupportMessage = (msg: {
@@ -2179,17 +2635,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setSupportMessages((prev) => [newMsg, ...prev]);
     const brand = (paymentConfig.siteName || 'Maxxstram').trim() || 'Maxxstram';
     showToast(t('Message sent to NEXORA support').replace(/\bNEXORA\b/gi, brand));
+
+    void fetch('/api/support', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newMsg),
+    }).catch(() => undefined);
   };
 
   const markSupportMessageRead = (id: string) => {
     setSupportMessages((prev) =>
       prev.map((m) => (m.id === id ? { ...m, status: 'Traité' } : m))
     );
+    void fetch(`/api/support/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+    }).catch(() => undefined);
   };
 
   const deleteSupportMessage = (id: string) => {
     setSupportMessages((prev) => prev.filter((m) => m.id !== id));
     showToast('Message supprimé');
+    void fetch(`/api/support/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }).catch(() => undefined);
   };
 
   const addComplaint = (input: {
@@ -2227,6 +2695,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     setComplaints((prev) => [newComplaint, ...prev]);
     showToast(t('Complaint automatically sent to the administrator'));
+    void fetch('/api/complaints', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newComplaint),
+    }).catch(() => undefined);
     return { ok: true, message: t('Complaint forwarded to the administrator') };
   };
 
@@ -2236,19 +2709,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     status: ComplaintStatus = 'Résolu'
   ) => {
     const cleanReply = replyText.trim();
+    const repliedAt = `${new Date().toISOString().slice(0, 10)} ${nowTime()}`;
     setComplaints((prev) =>
       prev.map((c) =>
         c.id === complaintId
           ? {
               ...c,
               adminReply: cleanReply || c.adminReply,
-              repliedAt: `${new Date().toISOString().slice(0, 10)} ${nowTime()}`,
+              repliedAt,
               status,
             }
           : c
       )
     );
     showToast('Réponse envoyée au client');
+    void fetch(`/api/complaints/${encodeURIComponent(complaintId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        status,
+        ...(cleanReply ? { adminReply: cleanReply } : {}),
+        repliedAt,
+      }),
+    }).catch(() => undefined);
   };
 
   const updateComplaintStatus = (
@@ -2259,11 +2742,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       prev.map((c) => (c.id === complaintId ? { ...c, status } : c))
     );
     showToast(`Réclamation marquée : ${status}`);
+    void fetch(`/api/complaints/${encodeURIComponent(complaintId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    }).catch(() => undefined);
   };
 
   const deleteComplaint = (complaintId: string) => {
     setComplaints((prev) => prev.filter((c) => c.id !== complaintId));
     showToast('Réclamation supprimée');
+    void fetch(`/api/complaints/${encodeURIComponent(complaintId)}`, {
+      method: 'DELETE',
+    }).catch(() => undefined);
   };
 
   const sendVisitorChatMessage = (
@@ -2324,6 +2815,44 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       };
       return [newThread, ...prev];
     });
+
+    const startedAt = Date.now();
+    setIsChatbotReplying(true);
+
+    void fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        threadId,
+        visitorName: resolvedName,
+        visitorContact: resolvedContact || undefined,
+        visitorLang: language,
+        nowStamp,
+        message: msg,
+      }),
+    })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          ok?: boolean;
+          thread?: ChatbotThread | null;
+        };
+        const elapsed = Date.now() - startedAt;
+        if (elapsed < 1200) {
+          await new Promise((r) => setTimeout(r, 1200 - elapsed));
+        }
+        if (data.ok && data.thread) {
+          const serverThread = data.thread;
+          setChatbotThreads((prev) => [
+            serverThread,
+            ...prev.filter((th) => th.id !== serverThread.id),
+          ]);
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        setIsChatbotReplying(false);
+      });
   };
 
   const markVisitorChatReadByVisitor = () => {
@@ -2335,6 +2864,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           : th
       )
     );
+    void fetch(`/api/chat/${encodeURIComponent(visitorThreadId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'mark_visitor_read' }),
+    }).catch(() => undefined);
   };
 
   const replyToChatbotThread = (threadId: string, text: string) => {
@@ -2362,6 +2896,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       )
     );
     showToast('Réponse envoyée au visiteur dans le chatbot');
+
+    void fetch(`/api/chat/${encodeURIComponent(threadId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'reply',
+        nowStamp,
+        message: replyMsg,
+      }),
+    }).catch(() => undefined);
   };
 
   const markChatbotThreadStatus = (
@@ -2380,11 +2924,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       )
     );
     showToast(`Conversation marquée : ${status}`);
+
+    void fetch(`/api/chat/${encodeURIComponent(threadId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'status', status }),
+    }).catch(() => undefined);
   };
 
   const deleteChatbotThread = (threadId: string) => {
     setChatbotThreads((prev) => prev.filter((th) => th.id !== threadId));
     showToast('Conversation supprimée');
+
+    void fetch(`/api/chat/${encodeURIComponent(threadId)}`, {
+      method: 'DELETE',
+    }).catch(() => undefined);
   };
 
   const currentVisitorThread = useMemo(
@@ -2447,6 +3001,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         currentClientAccount,
         clientAccounts,
         loginClient,
+        loginClientAsync,
+        syncOrderFromServer,
         logoutUser,
         updateUserProfile,
         orders,
@@ -2482,6 +3038,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         chatbotThreads,
         visitorThreadId,
         currentVisitorThread,
+        isChatbotReplying,
         sendVisitorChatMessage,
         markVisitorChatReadByVisitor,
         replyToChatbotThread,

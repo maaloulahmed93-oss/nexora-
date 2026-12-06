@@ -13,6 +13,7 @@ const META_COLLECTION = 'store_meta';
 const SEED_FLAG_ID = 'products_seeded_v1';
 
 let indexesEnsured = false;
+let productsSeededCache = false;
 
 async function getProductsCollection(): Promise<Collection<ProductDocument>> {
   const db = await getDb();
@@ -44,12 +45,16 @@ function stripMongoId(doc: ProductDocument & { _id?: unknown }): Product {
  * (tracked in `store_meta`) so admin deletions persist across reloads.
  */
 export async function ensureProductsSeeded(): Promise<void> {
+  if (productsSeededCache) return;
   const db = await getDb();
   const metaCol = db.collection<{ _id: string; seededAt: string }>(
     META_COLLECTION
   );
   const alreadySeeded = await metaCol.findOne({ _id: SEED_FLAG_ID });
-  if (alreadySeeded) return;
+  if (alreadySeeded) {
+    productsSeededCache = true;
+    return;
+  }
 
   const col = await getProductsCollection();
   const existingCount = await col.countDocuments();
@@ -70,6 +75,7 @@ export async function ensureProductsSeeded(): Promise<void> {
     { $setOnInsert: { seededAt: new Date().toISOString() } },
     { upsert: true }
   );
+  productsSeededCache = true;
 }
 
 export async function getAllProductsFromDb(): Promise<Product[]> {

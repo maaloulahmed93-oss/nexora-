@@ -41,6 +41,7 @@ const LOCAL_DATA_FILE = path.join(
 );
 
 let indexesEnsured = false;
+let analyticsMigratedCache = false;
 
 async function ensureAnalyticsIndexes(): Promise<void> {
   if (indexesEnsured) return;
@@ -52,12 +53,16 @@ async function ensureAnalyticsIndexes(): Promise<void> {
 }
 
 async function migrateLocalFileOnceIfEmpty(): Promise<void> {
+  if (analyticsMigratedCache) return;
   const db = await getDb();
   const metaCol = db.collection<{ _id: string; migratedAt: string }>(
     META_COLLECTION
   );
   const already = await metaCol.findOne({ _id: MIGRATED_FLAG_ID });
-  if (already) return;
+  if (already) {
+    analyticsMigratedCache = true;
+    return;
+  }
 
   const daysCol = db.collection<AnalyticsDayDoc>(DAYS_COLLECTION);
   const existingCount = await daysCol.countDocuments();
@@ -114,6 +119,7 @@ async function migrateLocalFileOnceIfEmpty(): Promise<void> {
     { $setOnInsert: { migratedAt: new Date().toISOString() } },
     { upsert: true }
   );
+  analyticsMigratedCache = true;
 }
 
 export async function readAnalyticsStoreFromDb(): Promise<AnalyticsStoreSnapshot> {

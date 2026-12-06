@@ -28,16 +28,25 @@ interface SiteSettingsDoc extends SiteSettingsPayload {
 
 const SETTINGS_COLLECTION = 'site_settings';
 const SETTINGS_DOC_ID = 'payment_config_v1';
+const SETTINGS_CACHE_TTL_MS = 15 * 1000;
+let settingsCache: { data: SiteSettingsPayload | null; fetchedAt: number } | null = null;
 
 export async function getSiteSettingsFromDb(): Promise<SiteSettingsPayload | null> {
+  if (settingsCache && Date.now() - settingsCache.fetchedAt < SETTINGS_CACHE_TTL_MS) {
+    return settingsCache.data;
+  }
   const db = await getDb();
   const col = db.collection<SiteSettingsDoc>(SETTINGS_COLLECTION);
   const doc = await col.findOne({ _id: SETTINGS_DOC_ID });
-  if (!doc) return null;
+  if (!doc) {
+    settingsCache = { data: null, fetchedAt: Date.now() };
+    return null;
+  }
 
   const { _id, updatedAt, ...settings } = doc;
   void _id;
   void updatedAt;
+  settingsCache = { data: settings, fetchedAt: Date.now() };
   return settings;
 }
 
@@ -89,6 +98,7 @@ export async function updateSiteSettingsInDb(
   const { _id, updatedAt, ...settings } = updated;
   void _id;
   void updatedAt;
+  settingsCache = { data: settings, fetchedAt: Date.now() };
   return settings;
 }
 
@@ -96,4 +106,5 @@ export async function resetSiteSettingsInDb(): Promise<void> {
   const db = await getDb();
   const col = db.collection<SiteSettingsDoc>(SETTINGS_COLLECTION);
   await col.deleteOne({ _id: SETTINGS_DOC_ID });
+  settingsCache = { data: null, fetchedAt: Date.now() };
 }

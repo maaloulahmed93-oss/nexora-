@@ -100,7 +100,7 @@ export default function OrderVerificationPage() {
       if (document.visibilityState === 'visible') {
         void syncOrderFromServer(orderId);
       }
-    }, 5000);
+    }, 15000);
     return () => window.clearInterval(intervalId);
   }, [orderId, syncOrderFromServer]);
 

@@ -1291,7 +1291,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (document.visibilityState === 'visible') {
         void syncChatThreads();
       }
-    }, 5000);
+    }, 15000);
 
     const handleFocus = () => {
       if (document.visibilityState === 'visible') {
@@ -1386,7 +1386,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (document.visibilityState === 'visible') {
         void syncCommerceData();
       }
-    }, 5000);
+    }, 15000);
 
     const handleFocus = () => {
       if (document.visibilityState === 'visible') {

@@ -9,7 +9,9 @@ interface OrderDoc extends DemoOrder {
 
 const ORDERS_COLLECTION = 'orders';
 const ORDER_MESSAGES_TTL_MS = 30 * 60 * 60 * 1000; // 30 hours
+const PURGE_INTERVAL_MS = 60 * 1000; // Run DB cleanup at most once per minute
 let indexesEnsured = false;
+let lastOrderPurgeMs = 0;
 
 async function getOrdersCollection(): Promise<Collection<OrderDoc>> {
   const db = await getDb();
@@ -36,7 +38,10 @@ function stripMongoFields(doc: OrderDoc & { _id?: unknown }): DemoOrder {
 async function purgeExpiredOrderMessagesInDb(
   col: Collection<OrderDoc>
 ): Promise<void> {
-  const cutoffMs = Date.now() - ORDER_MESSAGES_TTL_MS;
+  const now = Date.now();
+  if (now - lastOrderPurgeMs < PURGE_INTERVAL_MS) return;
+  lastOrderPurgeMs = now;
+  const cutoffMs = now - ORDER_MESSAGES_TTL_MS;
   await Promise.all([
     col.updateMany(
       { 'chatMessages.createdAtMs': { $lte: cutoffMs } },

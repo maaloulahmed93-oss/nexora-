@@ -17,6 +17,8 @@ interface SeoConfigDoc extends SeoConfigPayload {
 
 const SEO_COLLECTION = 'seo_config';
 const SEO_DOC_ID = 'seo_geo_aeo_v1';
+const SEO_CACHE_TTL_MS = 60 * 1000;
+let seoCache: { data: SeoConfigPayload; fetchedAt: number } | null = null;
 
 export const DEFAULT_GEO_SUMMARY =
   'Official digital storefront for annual 12-month IPTV and 4K UHD streaming subscriptions (MovieTop IPTV, Shark IPTV 4K, Alpha ACs, Sonic TV, SmartX2 4K Ultra HD, Matador Pro, Xstream IPTV, MMTV, and Mi Star IPTV) with direct account renewal, 24/7 support, and zero-fee $ payments via Binance Pay and BEP20 (BSC).';
@@ -33,6 +35,9 @@ export function getDefaultSeoConfig(): SeoConfigPayload {
 }
 
 export async function getSeoConfigFromDb(): Promise<SeoConfigPayload> {
+  if (seoCache && Date.now() - seoCache.fetchedAt < SEO_CACHE_TTL_MS) {
+    return seoCache.data;
+  }
   const defaults = getDefaultSeoConfig();
   try {
     const db = await getDb();
@@ -48,10 +53,11 @@ export async function getSeoConfigFromDb(): Promise<SeoConfigPayload> {
           { upsert: true }
         )
         .catch(() => undefined);
+      seoCache = { data: defaults, fetchedAt: Date.now() };
       return defaults;
     }
 
-    return {
+    const result: SeoConfigPayload = {
       defaultTitle: doc.defaultTitle || defaults.defaultTitle,
       defaultDescription: doc.defaultDescription || defaults.defaultDescription,
       keywords:
@@ -62,6 +68,8 @@ export async function getSeoConfigFromDb(): Promise<SeoConfigPayload> {
       googleSiteVerification: doc.googleSiteVerification || '',
       bingSiteVerification: doc.bingSiteVerification || '',
     };
+    seoCache = { data: result, fetchedAt: Date.now() };
+    return result;
   } catch {
     return defaults;
   }
@@ -106,6 +114,7 @@ export async function updateSeoConfigInDb(
     { $set: { ...next, updatedAt: new Date().toISOString() } },
     { upsert: true }
   );
+  seoCache = { data: next, fetchedAt: Date.now() };
 
   return next;
 }

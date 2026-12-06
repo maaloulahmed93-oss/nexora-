@@ -13,6 +13,7 @@ const META_COLLECTION = 'store_meta';
 const SEED_FLAG_ID = 'chatbot_faqs_seeded_v6';
 
 let indexesEnsured = false;
+let faqsSeededCache = false;
 
 async function getFaqCollection(): Promise<Collection<ChatbotFaqDoc>> {
   const db = await getDb();
@@ -36,12 +37,16 @@ function stripMongoFields(doc: ChatbotFaqDoc & { _id?: unknown }): ChatbotFaqIte
 }
 
 export async function ensureChatbotFaqsSeeded(): Promise<void> {
+  if (faqsSeededCache) return;
   const db = await getDb();
   const metaCol = db.collection<{ _id: string; seededAt: string }>(
     META_COLLECTION
   );
   const alreadySeeded = await metaCol.findOne({ _id: SEED_FLAG_ID });
-  if (alreadySeeded) return;
+  if (alreadySeeded) {
+    faqsSeededCache = true;
+    return;
+  }
 
   const col = await getFaqCollection();
   const count = await col.countDocuments();
@@ -117,6 +122,7 @@ export async function ensureChatbotFaqsSeeded(): Promise<void> {
     { $setOnInsert: { seededAt: new Date().toISOString() } },
     { upsert: true }
   );
+  faqsSeededCache = true;
 }
 
 export async function getAllChatbotFaqsFromDb(): Promise<ChatbotFaqItem[]> {

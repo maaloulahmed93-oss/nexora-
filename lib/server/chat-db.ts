@@ -14,7 +14,9 @@ interface ChatbotThreadDoc extends ChatbotThread {
 const CHAT_COLLECTION = 'chatbot_threads';
 const CHAT_TTL_SECONDS = 2 * 60 * 60; // 2 hours
 const CHAT_TTL_MS = CHAT_TTL_SECONDS * 1000;
+const PURGE_INTERVAL_MS = 60 * 1000;
 let indexesEnsured = false;
+let lastChatPurgeMs = 0;
 
 async function getChatCollection(): Promise<Collection<ChatbotThreadDoc>> {
   const db = await getDb();
@@ -33,7 +35,10 @@ async function getChatCollection(): Promise<Collection<ChatbotThreadDoc>> {
 async function purgeExpiredThreadsNow(
   col: Collection<ChatbotThreadDoc>
 ): Promise<void> {
-  const cutoffMs = Date.now() - CHAT_TTL_MS;
+  const now = Date.now();
+  if (now - lastChatPurgeMs < PURGE_INTERVAL_MS) return;
+  lastChatPurgeMs = now;
+  const cutoffMs = now - CHAT_TTL_MS;
   await col.deleteMany({
     $or: [
       { expiresAt: { $lte: new Date() } },

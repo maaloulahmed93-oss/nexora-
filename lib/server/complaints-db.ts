@@ -10,7 +10,9 @@ interface ComplaintDoc extends ClientComplaint {
 
 const COMPLAINTS_COLLECTION = 'complaints';
 const COMPLAINTS_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
+const PURGE_INTERVAL_MS = 60 * 1000;
 let indexesEnsured = false;
+let lastComplaintsPurgeMs = 0;
 
 async function getComplaintsCollection(): Promise<Collection<ComplaintDoc>> {
   const db = await getDb();
@@ -30,7 +32,10 @@ async function getComplaintsCollection(): Promise<Collection<ComplaintDoc>> {
 async function purgeExpiredComplaintsNow(
   col: Collection<ComplaintDoc>
 ): Promise<void> {
-  const cutoffMs = Date.now() - COMPLAINTS_TTL_MS;
+  const now = Date.now();
+  if (now - lastComplaintsPurgeMs < PURGE_INTERVAL_MS) return;
+  lastComplaintsPurgeMs = now;
+  const cutoffMs = now - COMPLAINTS_TTL_MS;
   await col.deleteMany({
     $or: [
       { expiresAt: { $lte: new Date() } },

@@ -142,6 +142,7 @@ function AccountContent({
     orders,
     products,
     addToCart,
+    applyPromoCode,
     complaints,
     addComplaint,
     sendOrderChatMessage,
@@ -1552,6 +1553,68 @@ function AccountContent({
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>
+
+                {/* VIP Client Promo Codes from Admin / MongoDB */}
+                {(() => {
+                  const activePromos = (paymentConfig.promoCodes ?? []).filter(
+                    (p) => p.active && p.code.trim().length > 0
+                  );
+                  if (activePromos.length === 0) return null;
+                  return (
+                    <div className="rounded-2xl bg-gradient-to-r from-[#8B5CF6]/20 via-[#3B82F6]/15 to-emerald-500/15 border border-[#8B5CF6]/45 p-4 sm:p-5 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="font-display font-bold text-sm sm:text-base text-white flex items-center gap-2">
+                            <Sparkles className="w-4 h-4 text-[#C4B5FD]" />
+                            <span>
+                              {t('Exclusive VIP Client Promo Codes')}
+                            </span>
+                          </p>
+                          <p className="text-xs text-[#D1CFE8] mt-0.5">
+                            {t(
+                              'Because you are a valued {brand} client, enjoy these active discount codes on your next subscription or renewal!',
+                              { brand: brandName }
+                            )}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-2.5">
+                        {activePromos.map((rule) => (
+                          <div
+                            key={rule.code}
+                            className="inline-flex items-center gap-2.5 rounded-xl bg-[#070617]/90 border border-[#8B5CF6]/40 px-3.5 py-2"
+                          >
+                            <div>
+                              <span className="font-mono-tabular font-bold text-xs text-white tracking-wider">
+                                {rule.code}
+                              </span>
+                              <span className="ml-2 rounded-full bg-emerald-500/20 border border-emerald-400/40 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                                -{rule.discountPercent}%
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void navigator.clipboard
+                                  ?.writeText(rule.code)
+                                  .catch(() => undefined);
+                                applyPromoCode(rule.code);
+                                showToast(
+                                  t('Promo code {code} copied & applied!', {
+                                    code: rule.code,
+                                  })
+                                );
+                              }}
+                              className="rounded-lg bg-[#8B5CF6]/25 hover:bg-[#8B5CF6]/45 border border-[#8B5CF6]/50 px-2.5 py-1 text-[11px] font-semibold text-[#E9D5FF] transition-colors cursor-pointer"
+                            >
+                              {t('Copy & Apply')}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   {products.map((product) => {

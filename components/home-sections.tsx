@@ -152,41 +152,101 @@ export function TrustHighlightsSection() {
 export function PopularProductsSection() {
   const { products } = useStore();
   const { t } = useLanguage();
-  const popular = useMemo(
-    () => products.filter((p) => p.isPopularHome),
-    [products]
-  );
+  
+  // Split products into categories
+  const { topProducts, popularProducts, newProducts } = useMemo(() => {
+    const homeProducts = products.filter((p) => p.isPopularHome);
+    
+    // First 5 products are TOP regardless of their badge
+    const top = homeProducts.slice(0, 5);
+    
+    // Remaining products split by badge
+    const remaining = homeProducts.slice(5);
+    const popular = remaining.filter((p) => p.badge === 'Populaire');
+    const newest = remaining.filter((p) => p.badge === 'Nouveau');
+    
+    return {
+      topProducts: top,
+      popularProducts: popular,
+      newProducts: newest,
+    };
+  }, [products]);
 
   return (
     <section className="py-6 lg:py-8">
-      <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Section Header */}
-        <div className="flex items-center justify-between gap-4 mb-5">
-          <div className="flex items-center gap-3">
-            <span
-              aria-hidden="true"
-              className="w-1.5 h-6 rounded-full bg-gradient-to-b from-[#A78BFA] to-[#6366F1] shadow-[0_0_12px_rgba(139,92,246,0.8)]"
-            />
-            <h2 className="font-display font-bold text-xl sm:text-2xl text-white tracking-tight">
-              {t('Our Popular Subscriptions')}
-            </h2>
+      <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+        {/* TOP Products Section */}
+        {topProducts.length > 0 && (
+          <div>
+            <div className="flex items-center justify-between gap-4 mb-5">
+              <div className="flex items-center gap-3">
+                <span
+                  aria-hidden="true"
+                  className="w-1.5 h-6 rounded-full bg-gradient-to-b from-[#F59E0B] to-[#EF4444] shadow-[0_0_12px_rgba(245,158,11,0.8)]"
+                />
+                <h2 className="font-display font-bold text-xl sm:text-2xl text-white tracking-tight">
+                  {t('TOP Subscriptions')}
+                </h2>
+              </div>
+
+              <Link
+                href="/boutique"
+                className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[#C4B5FD] hover:text-white transition-colors whitespace-nowrap shrink-0"
+              >
+                <span>{t('View all products')}</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-5">
+              {topProducts.map((product) => (
+                <ProductCard key={product.id} product={product} />
+              ))}
+            </div>
           </div>
+        )}
 
-          <Link
-            href="/boutique"
-            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[#C4B5FD] hover:text-white transition-colors whitespace-nowrap shrink-0"
-          >
-            <span>{t('View all products')}</span>
-            <ArrowRight className="w-4 h-4" />
-          </Link>
-        </div>
+        {/* Popular Products Section */}
+        {popularProducts.length > 0 && (
+          <div>
+            <div className="flex items-center gap-3 mb-5">
+              <span
+                aria-hidden="true"
+                className="w-1.5 h-6 rounded-full bg-gradient-to-b from-[#A78BFA] to-[#6366F1] shadow-[0_0_12px_rgba(139,92,246,0.8)]"
+              />
+              <h2 className="font-display font-bold text-xl sm:text-2xl text-white tracking-tight">
+                {t('Popular Subscriptions')}
+              </h2>
+            </div>
 
-        {/* Product Cards Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          {popular.map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
-        </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {popularProducts.map((product) => (
+                <ProductCard key={product.id} product={product} />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* New Products Section */}
+        {newProducts.length > 0 && (
+          <div>
+            <div className="flex items-center gap-3 mb-5">
+              <span
+                aria-hidden="true"
+                className="w-1.5 h-6 rounded-full bg-gradient-to-b from-[#10B981] to-[#06B6DA] shadow-[0_0_12px_rgba(16,185,129,0.8)]"
+              />
+              <h2 className="font-display font-bold text-xl sm:text-2xl text-white tracking-tight">
+                {t('New Subscriptions')}
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {newProducts.map((product) => (
+                <ProductCard key={product.id} product={product} />
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </section>
   );

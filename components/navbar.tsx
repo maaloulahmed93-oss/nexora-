@@ -487,6 +487,12 @@ export function Navbar() {
         <div
           role="status"
           className="fixed bottom-20 right-5 z-50 flex items-center gap-2.5 rounded-full bg-[#120F31]/95 border border-[#8B5CF6]/55 px-4 py-2.5 text-xs font-semibold text-white shadow-[0_12px_32px_rgba(139,92,246,0.4)] backdrop-blur-lg"
+          style={{
+            transform: 'translate3d(0, 0, 0)',
+            WebkitTransform: 'translate3d(0, 0, 0)',
+            backfaceVisibility: 'hidden',
+            WebkitBackfaceVisibility: 'hidden',
+          }}
         >
           <span className="w-2 h-2 rounded-full bg-[#10B981]" />
           <span>{toastMessage}</span>

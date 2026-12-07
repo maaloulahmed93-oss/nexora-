@@ -117,6 +117,11 @@ export function LiveChatWidget() {
           onClick={() => setIsOpen(true)}
           aria-label={t('Open support chat')}
           className="fixed bottom-5 right-5 z-40 nexora-btn-primary rounded-full px-4 py-3 text-sm font-semibold text-white inline-flex items-center gap-2.5 shadow-[0_14px_34px_rgba(139,92,246,0.45)] cursor-pointer transition-transform hover:scale-[1.03]"
+          style={{
+            transform: 'translate3d(0, 0, 0)',
+            WebkitTransform: 'translate3d(0, 0, 0)',
+            touchAction: 'manipulation',
+          }}
         >
           <MessageCircle className="w-5 h-5 shrink-0" />
           <span className="hidden sm:inline">{t('Live Chat')}</span>
@@ -133,6 +138,12 @@ export function LiveChatWidget() {
           role="dialog"
           aria-label={t('Live Support Chat')}
           className="fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-50 w-[calc(100vw-2rem)] sm:w-[395px] h-[min(580px,82vh)] flex flex-col rounded-3xl bg-[#0D0B24] border border-white/15 shadow-[0_24px_64px_rgba(5,4,18,0.85)] overflow-hidden"
+          style={{
+            transform: 'translate3d(0, 0, 0)',
+            WebkitTransform: 'translate3d(0, 0, 0)',
+            backfaceVisibility: 'hidden',
+            WebkitBackfaceVisibility: 'hidden',
+          }}
         >
           {/* Header */}
           <div className="px-4 py-3.5 bg-[#070617]/95 border-b border-white/10 flex items-center justify-between gap-3 shrink-0">

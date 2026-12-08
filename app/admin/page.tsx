@@ -357,8 +357,8 @@ export default function AdminPage() {
     },
     {
       id: 'chatbot',
-      label: 'Chatbot & Telegram',
-      subtitle: 'Messages en direct & lien Telegram',
+      label: 'Messages Chatbot',
+      subtitle: 'Conversations en direct avec les visiteurs',
       icon: MessageCircle,
       badgeCount: unreadChatbotCount,
       hasAlert: unreadChatbotCount > 0,
@@ -2975,18 +2975,10 @@ export default function AdminPage() {
               </div>
             )}
 
-            {/* MODULE 4G: CHATBOT INBOX & TELEGRAM FALLBACK LINK */}
+            {/* MODULE 4G: CHATBOT INBOX */}
             {effectiveModule === 'chatbot' && (
               <AdminChatbotWorkspace
                 threads={chatbotThreads}
-                telegramSupportInput={paymentConfig.telegramSupportInput ?? ''}
-                telegramQrImageUrl={paymentConfig.telegramQrImageUrl ?? ''}
-                onSaveTelegram={(value) =>
-                  updatePaymentConfig({ telegramSupportInput: value })
-                }
-                onSaveTelegramQr={(url) =>
-                  updatePaymentConfig({ telegramQrImageUrl: url })
-                }
                 onReplyThread={replyToChatbotThread}
                 onUpdateStatus={markChatbotThreadStatus}
                 onDeleteThread={deleteChatbotThread}
@@ -3913,31 +3905,17 @@ function SupportInboxCard({
 
 function AdminChatbotWorkspace({
   threads,
-  telegramSupportInput,
-  telegramQrImageUrl,
-  onSaveTelegram,
-  onSaveTelegramQr,
   onReplyThread,
   onUpdateStatus,
   onDeleteThread,
   onError,
 }: {
   threads: ChatbotThread[];
-  telegramSupportInput: string;
-  telegramQrImageUrl: string;
-  onSaveTelegram: (value: string) => void;
-  onSaveTelegramQr: (url: string) => void;
   onReplyThread: (threadId: string, text: string) => void;
   onUpdateStatus: (threadId: string, status: ChatbotThreadStatus) => void;
   onDeleteThread: (threadId: string) => void;
   onError: (msg: string) => void;
 }) {
-  const [telegramDraftOverride, setTelegramDraftOverride] = useState<
-    string | null
-  >(null);
-  const telegramDraft = telegramDraftOverride ?? telegramSupportInput ?? '';
-  const [qrDecoding, setQrDecoding] = useState(false);
-  const [qrDecodedNotice, setQrDecodedNotice] = useState<string | null>(null);
   const [selectedThreadId, setSelectedThreadId] = useState<string>(
     threads[0]?.id ?? ''
   );

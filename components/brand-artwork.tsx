@@ -403,40 +403,21 @@ export function BinanceQrCode({
       } border-2 ${borderAccent} flex items-center justify-center shrink-0 select-none overflow-hidden`}
     >
       {hasCustomQr ? (
-        isLocalCustomQr ? (
-          <Image
-            src={cleanCustomQr}
-            alt={
-              variant === 'binance'
-                ? 'QR Code Binance Pay'
-                : 'QR Code Dépôt BEP20 (BSC)'
-            }
-            width={817}
-            height={1280}
-            quality={88}
-            sizes={size === 'sm' ? '120px' : '260px'}
-            referrerPolicy="no-referrer"
-            className={`w-full h-auto ${
-              size === 'sm' ? 'max-h-40' : 'max-h-[420px]'
-            } object-contain rounded-xl`}
-          />
-        ) : (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={cleanCustomQr}
-            alt={
-              variant === 'binance'
-                ? 'QR Code Binance Pay'
-                : 'QR Code Dépôt BEP20 (BSC)'
-            }
-            loading="lazy"
-            decoding="async"
-            referrerPolicy="no-referrer"
-            className={`w-full h-auto ${
-              size === 'sm' ? 'max-h-40' : 'max-h-[420px]'
-            } object-contain rounded-xl`}
-          />
-        )
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={cleanCustomQr}
+          alt={
+            variant === 'binance'
+              ? 'QR Code Binance Pay'
+              : 'QR Code Dépôt BEP20 (BSC)'
+          }
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          className={`w-full h-auto ${
+            size === 'sm' ? 'max-h-40' : 'max-h-[420px]'
+          } object-contain rounded-xl`}
+        />
       ) : (
         <>
           <svg

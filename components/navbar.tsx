@@ -77,19 +77,19 @@ export function Navbar() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 w-full bg-[#070617]/85 backdrop-blur-xl border-b border-white/10">
-        <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 h-[72px] flex items-center justify-between gap-4">
+      <header className="sticky top-0 z-40 w-full bg-[#070617]/95 backdrop-blur-xl border-b border-white/10 overflow-x-hidden">
+        <div className="max-w-[1380px] mx-auto px-3 sm:px-6 lg:px-8 h-16 sm:h-[72px] flex items-center justify-between gap-2 sm:gap-4">
           {/* Left: Dynamic Brand Logo + Name & Subtitle */}
           <Link
             href="/"
-            className="flex items-center gap-3 shrink-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B5CF6] rounded-xl"
+            className="flex items-center gap-2 sm:gap-3 shrink-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B5CF6] rounded-xl"
           >
-            <NexoraMark size="md" />
-            <div className="flex flex-col leading-none">
-              <span className="font-display font-extrabold text-xl tracking-[0.04em] text-white">
+            <NexoraMark size="sm" className="sm:w-auto sm:h-auto" />
+            <div className="hidden xs:flex flex-col leading-none">
+              <span className="font-display font-extrabold text-base sm:text-xl tracking-[0.04em] text-white">
                 {brandName}
               </span>
-              <span className="mt-0.5 text-[10px] font-medium tracking-[0.14em] text-[#A5A3C7] whitespace-nowrap">
+              <span className="hidden sm:block mt-0.5 text-[10px] font-medium tracking-[0.14em] text-[#A5A3C7] whitespace-nowrap">
                 — {brandTagline} —
               </span>
             </div>
@@ -207,16 +207,16 @@ export function Navbar() {
           </nav>
 
           {/* Right: Language Switcher, Search, Cart with Counter, Account */}
-          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 md:gap-3 shrink-0">
             {!isAdminRoute && <LanguageSwitcher compact align="right" />}
 
             <button
               type="button"
               aria-label={t('Search a subscription')}
               onClick={() => setIsSearchOpen(true)}
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-white/80 hover:text-white hover:bg-white/8 transition-colors cursor-pointer"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-white/80 hover:text-white hover:bg-white/8 transition-colors cursor-pointer shrink-0"
             >
-              <Search className="w-[18px] h-[18px]" />
+              <Search className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
             </button>
 
             <span
@@ -227,11 +227,11 @@ export function Navbar() {
             <Link
               href="/panier"
               aria-label={t('Cart ({count})', { count: cartCount })}
-              className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-white/85 hover:text-white hover:bg-white/8 transition-colors"
+              className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-white/85 hover:text-white hover:bg-white/8 transition-colors shrink-0"
             >
-              <ShoppingCart className="w-[18px] h-[18px]" />
+              <ShoppingCart className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
               {cartCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-gradient-to-r from-[#EF4444] to-[#F59E0B] text-[10px] font-bold text-white flex items-center justify-center shadow-[0_0_10px_rgba(239,68,68,0.6)] font-mono-tabular">
+                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] sm:min-w-[18px] sm:h-[18px] px-1 rounded-full bg-gradient-to-r from-[#EF4444] to-[#F59E0B] text-[9px] sm:text-[10px] font-bold text-white flex items-center justify-center shadow-[0_0_10px_rgba(239,68,68,0.6)] font-mono-tabular">
                   {cartCount}
                 </span>
               )}
@@ -319,7 +319,7 @@ export function Navbar() {
                   prev === pathname ? null : pathname
                 )
               }
-              className="lg:hidden w-10 h-10 rounded-full flex items-center justify-center text-white/90 hover:bg-white/10 transition-colors cursor-pointer"
+              className="lg:hidden w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-white/90 hover:bg-white/10 transition-colors cursor-pointer shrink-0"
             >
               {mobileMenuOpen ? (
                 <X className="w-5 h-5" />
@@ -332,7 +332,7 @@ export function Navbar() {
 
         {/* Mobile Slide-down Navigation */}
         {mobileMenuOpen && (
-          <div className="lg:hidden border-t border-white/10 bg-[#0D0B24]/98 backdrop-blur-xl px-4 py-4 space-y-2">
+          <div className="lg:hidden border-t border-white/10 bg-[#0D0B24]/98 backdrop-blur-xl px-3 sm:px-4 py-3 sm:py-4 space-y-2 max-h-[calc(100vh-4rem)] overflow-y-auto">
             {!isAdminRoute && (
               <div className="pb-2">
                 <LanguageSwitcher fullWidth align="left" />

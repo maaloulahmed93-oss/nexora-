@@ -107,16 +107,17 @@ export function LiveChatWidget() {
           type="button"
           onClick={() => setIsOpen(true)}
           aria-label={t('Open support chat')}
-          className="fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-40 nexora-btn-primary rounded-full px-3 py-2.5 sm:px-4 sm:py-3 text-xs sm:text-sm font-semibold text-white inline-flex items-center gap-2 sm:gap-2.5 shadow-[0_8px_24px_rgba(139,92,246,0.4)] sm:shadow-[0_14px_34px_rgba(139,92,246,0.45)] cursor-pointer transition-all duration-200 hover:scale-105 active:scale-95"
+          className="fixed bottom-3 right-3 sm:bottom-4 sm:right-4 md:bottom-5 md:right-5 z-40 nexora-btn-primary rounded-full px-3 py-2 sm:px-3 sm:py-2.5 md:px-4 md:py-3 text-xs sm:text-sm font-semibold text-white inline-flex items-center gap-1.5 sm:gap-2 md:gap-2.5 shadow-[0_8px_24px_rgba(139,92,246,0.4)] sm:shadow-[0_14px_34px_rgba(139,92,246,0.45)] cursor-pointer transition-all duration-200 hover:scale-105 active:scale-95"
           style={{
             transform: 'translate3d(0, 0, 0)',
             WebkitTransform: 'translate3d(0, 0, 0)',
             touchAction: 'manipulation',
             WebkitTapHighlightColor: 'transparent',
+            willChange: 'transform',
           }}
         >
-          <MessageCircle className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
-          <span className="hidden xs:inline sm:inline whitespace-nowrap">{t('Live Chat')}</span>
+          <MessageCircle className="w-4 h-4 sm:w-4 sm:h-4 md:w-5 md:h-5 shrink-0" />
+          <span className="hidden xs:inline whitespace-nowrap">{t('Live Chat')}</span>
           {hasUnreadReply && (
             <span className="ml-0.5 rounded-full bg-emerald-400 text-[#070617] text-[10px] font-bold px-1.5 py-0.5 sm:px-2 min-w-[18px] text-center">
               {unreadReplyCount}
@@ -129,13 +130,14 @@ export function LiveChatWidget() {
         <div
           role="dialog"
           aria-label={t('Live Support Chat')}
-          className="fixed bottom-0 right-0 left-0 sm:bottom-5 sm:right-5 sm:left-auto z-50 w-full sm:w-[395px] h-[85vh] sm:h-[min(580px,82vh)] max-h-screen flex flex-col rounded-t-3xl sm:rounded-3xl bg-[#0D0B24] border-t border-white/15 sm:border border-white/15 shadow-[0_-8px_32px_rgba(5,4,18,0.95)] sm:shadow-[0_24px_64px_rgba(5,4,18,0.85)] overflow-hidden"
+          className="fixed bottom-0 right-0 left-0 sm:bottom-5 sm:right-5 sm:left-auto z-50 w-full sm:w-[395px] h-[90vh] sm:h-[min(600px,85vh)] max-h-screen flex flex-col rounded-t-3xl sm:rounded-3xl bg-[#0D0B24] border-t border-white/15 sm:border border-white/15 shadow-[0_-8px_32px_rgba(5,4,18,0.95)] sm:shadow-[0_24px_64px_rgba(5,4,18,0.85)] overflow-hidden"
           style={{
             transform: 'translate3d(0, 0, 0)',
             WebkitTransform: 'translate3d(0, 0, 0)',
             backfaceVisibility: 'hidden',
             WebkitBackfaceVisibility: 'hidden',
             WebkitOverflowScrolling: 'touch',
+            willChange: 'transform',
           }}
         >
           {/* Header */}
@@ -297,23 +299,27 @@ export function LiveChatWidget() {
           {/* Input Composer */}
           <form
             onSubmit={handleSend}
-            className="p-2.5 sm:p-3 bg-[#070617]/95 border-t border-white/10 flex items-center gap-2 shrink-0 safe-area-inset-bottom"
-            style={{ paddingBottom: 'max(0.625rem, env(safe-area-inset-bottom))' }}
+            className="p-2.5 sm:p-3 bg-[#070617]/95 border-t border-white/10 flex items-end gap-2 shrink-0"
+            style={{ 
+              paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+              minHeight: '60px'
+            }}
           >
             <input
               type="text"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               placeholder={t('Write your message...')}
-              className="flex-1 min-w-0 rounded-xl bg-[#0D0B24] border border-white/15 px-3 py-2 sm:px-3.5 sm:py-2.5 text-xs sm:text-sm text-white placeholder:text-[#A5A3C7]/60 focus:outline-none focus:border-[#8B5CF6]"
+              className="flex-1 min-w-0 rounded-xl bg-[#0D0B24] border border-white/15 px-3 py-2.5 sm:px-3.5 sm:py-2.5 text-sm text-white placeholder:text-[#A5A3C7]/60 focus:outline-none focus:border-[#8B5CF6]"
+              style={{ fontSize: '16px' }}
             />
             <button
               type="submit"
               disabled={!draft.trim()}
               aria-label={t('Send message')}
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl nexora-btn-primary disabled:opacity-45 disabled:cursor-not-allowed text-white inline-flex items-center justify-center shrink-0 cursor-pointer"
+              className="w-10 h-10 sm:w-10 sm:h-10 rounded-xl nexora-btn-primary disabled:opacity-45 disabled:cursor-not-allowed text-white inline-flex items-center justify-center shrink-0 cursor-pointer"
             >
-              <Send className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <Send className="w-4 h-4 sm:w-4 sm:h-4" />
             </button>
           </form>
         </div>

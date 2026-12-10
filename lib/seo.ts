@@ -1,7 +1,7 @@
 import { PRODUCTS, Product } from '@/lib/data';
 import { FAQ_I18N, translateProductStatic } from '@/lib/translations';
 
-export const DEFAULT_SITE_URL = 'https://maxxstram-store.com';
+export const DEFAULT_SITE_URL = 'https://www.maxxstram.com';
 
 export function getSiteUrl(): string {
   const candidates = [

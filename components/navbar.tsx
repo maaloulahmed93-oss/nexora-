@@ -84,7 +84,7 @@ export function Navbar() {
             href="/"
             className="flex items-center gap-2 sm:gap-3 shrink-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B5CF6] rounded-xl"
           >
-            <NexoraMark size="sm" className="sm:w-auto sm:h-auto" />
+            <NexoraMark size="sm" />
             <div className="hidden xs:flex flex-col leading-none">
               <span className="font-display font-extrabold text-base sm:text-xl tracking-[0.04em] text-white">
                 {brandName}

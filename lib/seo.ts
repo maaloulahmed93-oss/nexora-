@@ -4,8 +4,24 @@ import { FAQ_I18N, translateProductStatic } from '@/lib/translations';
 export const DEFAULT_SITE_URL = 'https://www.maxxstram.com';
 
 export function getSiteUrl(): string {
+  // Always prioritize NEXT_PUBLIC_SITE_URL in production
+  if (process.env.NEXT_PUBLIC_SITE_URL) {
+    const value = process.env.NEXT_PUBLIC_SITE_URL.trim();
+    if (value && value !== 'MY_APP_URL') {
+      try {
+        const normalized = /^https?:\/\//i.test(value)
+          ? value
+          : `https://${value}`;
+        const parsed = new URL(normalized);
+        return parsed.origin.replace(/\/+$/, '');
+      } catch {
+        // Invalid URL, fall through to default
+      }
+    }
+  }
+
+  // Fallback to other environment variables
   const candidates = [
-    process.env.NEXT_PUBLIC_SITE_URL,
     process.env.SITE_URL,
     process.env.APP_URL,
     process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined,

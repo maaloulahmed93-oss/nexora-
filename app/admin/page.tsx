@@ -1264,7 +1264,7 @@ export default function AdminPage() {
 
                   <div>
                     <label className="block text-xs font-medium text-[#D1CFE8] mb-1.5">
-                      Badge
+                      Badge (Choix de section)
                     </label>
                     <select
                       value={badge}
@@ -1275,11 +1275,14 @@ export default function AdminPage() {
                       }
                       className="w-full rounded-xl bg-[#070617]/90 border border-white/15 px-3 py-2.5 text-xs text-white focus:outline-none focus:border-[#8B5CF6]"
                     >
-                      <option value="">Aucun</option>
-                      <option value="Nouveau">Nouveau</option>
-                      <option value="Populaire">Populaire</option>
-                      <option value="Top">Top</option>
+                      <option value="">Aucun (ne s'affiche pas sur la page d'accueil)</option>
+                      <option value="Top">🔥 Top → Section 1 (Meilleurs produits)</option>
+                      <option value="Populaire">⭐ Populaire → Section 2 (Produits populaires)</option>
+                      <option value="Nouveau">✨ Nouveau → Section 3 (Nouveautés)</option>
                     </select>
+                    <p className="mt-1.5 text-[10px] text-[#A5A3C7]">
+                      Choisissez la section d'accueil où ce produit sera affiché
+                    </p>
                   </div>
                 </div>
 
@@ -1817,7 +1820,7 @@ export default function AdminPage() {
                             </div>
                             <div>
                               <label className="block text-[11px] font-medium text-[#D1CFE8] mb-1">
-                                Badge
+                                Badge (Choix de section)
                               </label>
                               <select
                                 value={editBadge}
@@ -1829,10 +1832,13 @@ export default function AdminPage() {
                                 className="w-full rounded-xl bg-[#070617]/90 border border-white/15 px-3 py-2 text-xs text-white focus:outline-none focus:border-[#8B5CF6]"
                               >
                                 <option value="">Aucun</option>
-                                <option value="Nouveau">Nouveau</option>
-                                <option value="Populaire">Populaire</option>
-                                <option value="Top">Top</option>
+                                <option value="Top">🔥 Top → Section 1</option>
+                                <option value="Populaire">⭐ Populaire → Section 2</option>
+                                <option value="Nouveau">✨ Nouveau → Section 3</option>
                               </select>
+                              <p className="mt-1 text-[10px] text-[#A5A3C7]">
+                                Section d'affichage sur la page d'accueil
+                              </p>
                             </div>
                           </div>
 

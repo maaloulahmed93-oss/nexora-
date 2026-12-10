@@ -153,17 +153,14 @@ export function PopularProductsSection() {
   const { products } = useStore();
   const { t } = useLanguage();
   
-  // Split products into categories
+  // Split products by badge type
   const { topProducts, popularProducts, newProducts } = useMemo(() => {
     const homeProducts = products.filter((p) => p.isPopularHome);
     
-    // First 5 products are TOP regardless of their badge
-    const top = homeProducts.slice(0, 5);
-    
-    // Remaining products split by badge
-    const remaining = homeProducts.slice(5);
-    const popular = remaining.filter((p) => p.badge === 'Populaire');
-    const newest = remaining.filter((p) => p.badge === 'Nouveau');
+    // Filter by badge
+    const top = homeProducts.filter((p) => p.badge === 'Top');
+    const popular = homeProducts.filter((p) => p.badge === 'Populaire');
+    const newest = homeProducts.filter((p) => p.badge === 'Nouveau');
     
     return {
       topProducts: top,

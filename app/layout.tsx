@@ -54,18 +54,12 @@ export async function generateMetadata(): Promise<Metadata> {
     publisher: fullSiteName,
     category: 'Digital Subscriptions & Streaming',
     referrer: 'origin-when-cross-origin',
-    ...(seo.googleSiteVerification || seo.bingSiteVerification
-      ? {
-          verification: {
-            ...(seo.googleSiteVerification
-              ? { google: seo.googleSiteVerification }
-              : {}),
-            ...(seo.bingSiteVerification
-              ? { other: { 'msvalidate.01': seo.bingSiteVerification } }
-              : {}),
-          },
-        }
-      : {}),
+    verification: {
+      google: seo.googleSiteVerification || 'dz33F69_whMODag83HUZtGvz0mlE4HQOtrzoO6INtjA',
+      ...(seo.bingSiteVerification
+        ? { other: { 'msvalidate.01': seo.bingSiteVerification } }
+        : {}),
+    },
     icons: {
       icon: [
         { url: '/favicon.ico', sizes: '48x48' },

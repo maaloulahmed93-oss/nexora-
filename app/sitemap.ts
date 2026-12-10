@@ -4,6 +4,7 @@ import { getAllProductsFromDb } from '@/lib/server/products-db';
 import { absoluteUrl, getSiteUrl } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = getSiteUrl();

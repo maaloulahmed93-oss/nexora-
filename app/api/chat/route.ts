@@ -77,12 +77,19 @@ export async function POST(request: NextRequest) {
       message?: ChatbotMessage;
     };
 
+    console.log('📨 Incoming visitor message:', {
+      threadId: body.threadId,
+      message: body.message?.text,
+      visitorName: body.visitorName,
+    });
+
     if (
       !body?.threadId ||
       !body?.message ||
       !body.message.id ||
       !body.message.text
     ) {
+      console.error('❌ Invalid payload:', body);
       return NextResponse.json(
         { ok: false, error: 'Invalid visitor message payload' },
         { status: 400 }
@@ -96,6 +103,8 @@ export async function POST(request: NextRequest) {
       nowStamp: body.nowStamp || new Date().toISOString(),
       message: body.message,
     });
+
+    console.log('✅ Message saved to DB, thread:', thread?.id, 'messages count:', thread?.messages.length);
 
     // Smart multilingual auto-reply matching against Admin's MongoDB Knowledge Base
     try {
@@ -137,6 +146,7 @@ export async function POST(request: NextRequest) {
           text: autoText,
           timestamp: body.message.timestamp,
         };
+        console.log('🤖 Sending auto-reply:', autoText.substring(0, 50) + '...');
         const updatedWithReply = await appendAdminReplyInDb({
           threadId: body.threadId.trim(),
           nowStamp: body.nowStamp || new Date().toISOString(),
@@ -144,12 +154,15 @@ export async function POST(request: NextRequest) {
         });
         if (updatedWithReply) {
           thread = updatedWithReply;
+          console.log('✅ Auto-reply added, total messages:', thread.messages.length);
         }
       }
-    } catch {
+    } catch (error) {
+      console.error('⚠️ Auto-reply failed:', error);
       // Never block visitor message if auto-reply lookup fails
     }
 
+    console.log('📤 Returning thread to client, messages:', thread?.messages.length);
     return NextResponse.json(
       { ok: true, thread },
       { status: 201, headers: NO_CACHE_HEADERS }

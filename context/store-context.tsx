@@ -2956,24 +2956,32 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }),
     })
       .then(async (res) => {
-        if (!res.ok) return;
+        console.log('💬 Chat API Response Status:', res.status);
+        if (!res.ok) {
+          console.error('❌ Chat API failed:', res.statusText);
+          return;
+        }
         const data = (await res.json()) as {
           ok?: boolean;
           thread?: ChatbotThread | null;
         };
+        console.log('✅ Chat API Success:', data);
         const elapsed = Date.now() - startedAt;
         if (elapsed < 1200) {
           await new Promise((r) => setTimeout(r, 1200 - elapsed));
         }
         if (data.ok && data.thread) {
           const serverThread = data.thread;
+          console.log('📝 Updating state with server thread:', serverThread.id, 'messages:', serverThread.messages.length);
           setChatbotThreads((prev) => [
             serverThread,
             ...prev.filter((th) => th.id !== serverThread.id),
           ]);
         }
       })
-      .catch(() => undefined)
+      .catch((error) => {
+        console.error('❌ Chat API Error:', error);
+      })
       .finally(() => {
         setIsChatbotReplying(false);
       });
